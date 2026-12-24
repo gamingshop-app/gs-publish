@@ -1,6 +1,6 @@
 ---
 name: gs-publish
-description: 把做好的瀏覽器遊戲上架到 Gaming Shop（檢查、打包、送審）。Publish a finished browser game to Gaming Shop. 當創作者說「幫我上架」、"publish my game"，或要替已上架的遊戲送出新版本時使用。
+description: 把做好的瀏覽器遊戲上架到 Gaming Shop（檢查、打包、送審）。Publish a finished browser game to Gaming Shop. 當創作者說「幫我上架」、"publish my game"、「Gaming Shopに公開して」，或要替已上架的遊戲送出新版本時使用。
 ---
 
 # 上架到 Gaming Shop

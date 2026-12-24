@@ -18,6 +18,8 @@ npx skills add gamingshop-app/gs-publish
 
 Open your AI tool in the game folder and say "**publish my game**", or type `/gs-publish` in Claude Code.
 
+ゲームのフォルダでAIツールを開き、「**Gaming Shopに公開して**」と伝えてください。Claude Code では `/gs-publish` と入力しても使えます。
+
 第一次使用需要[上架金鑰](https://gamingshop.app/publish-key)。上架前請看[上架規則](https://gamingshop.app/rules)。
 
 You need a [publish key](https://gamingshop.app/publish-key) the first time. Please read the [rules](https://gamingshop.app/rules) (in Chinese) first.
