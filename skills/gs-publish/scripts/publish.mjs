@@ -1,0 +1,492 @@
+#!/usr/bin/env node
+// Checks, packs and submits a browser game to Gaming Shop.
+// Needs Node 20 or newer and nothing else.
+
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
+import { homedir } from "node:os"
+import { basename, dirname, join, posix } from "node:path"
+import { createInterface } from "node:readline"
+import { parseArgs } from "node:util"
+import { deflateRawSync } from "node:zlib"
+
+const SITE = "https://gamingshop.app"
+const MAX_GAME_BYTES = Number("52428800")
+const MAX_FILES = Number("2000")
+const KEY_PATTERN = /gshop_[\w-]{43}/
+// Keys that cost money or open an account; players could read them in the game
+const SECRET_PATTERN = new RegExp(
+  [
+    KEY_PATTERN.source,
+    "\\bsk-(?:ant|proj|or)-[\\w-]{20,}",
+    "\\bsk-[A-Za-z0-9]{48}\\b",
+    "\\bgh[pousr]_[A-Za-z0-9]{36}\\b",
+    "\\bgithub_pat_\\w{50,}",
+    "\\bAKIA[0-9A-Z]{16}\\b",
+    "-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----",
+  ].join("|"),
+)
+const SECRET_FILE =
+  /(?:^|\/)(?:id_(?:rsa|dsa|ecdsa|ed25519)|(?:credentials|secrets?|service[-_]?account[^/]*|client_secret[^/]*)\.json|[^/]+\.(?:pem|p12|pfx|key|keystore|jks))$/i
+// Firebase and others publish keys like this on purpose, Gemini never does
+const GOOGLE_KEY = /\bAIza[\w-]{35}/
+
+const USAGE = `用法：
+  node publish.mjs check <遊戲資料夾>
+  node publish.mjs save-key            （從標準輸入讀取上架金鑰）
+  node publish.mjs publish <遊戲資料夾> --slug <遊戲代號> --title <標題>
+      --description <介紹> --cover <封面 PNG 或 JPG> [--horror]
+      --creator-confirmed-rights [--accept-warnings]`
+
+/** Something the creator has to know; shown without a stack trace. */
+class Stop extends Error {}
+
+// ---------------------------------------------------------------- game files
+
+const SKIPPED = new Set(["node_modules", "skills-lock.json"])
+
+/** Every file that would be packed. Dotfiles (.git, .env…) never are. */
+function listFiles(root, folder = "") {
+  return readdirSync(join(root, folder), { withFileTypes: true }).flatMap(
+    (entry) => {
+      if (entry.name.startsWith(".") || SKIPPED.has(entry.name)) return []
+      const name = folder ? `${folder}/${entry.name}` : entry.name
+      if (entry.isDirectory()) return listFiles(root, name)
+      return entry.isFile() ? [name] : []
+    },
+  )
+}
+
+// -------------------------------------------------------------------- checks
+
+const ASSET =
+  "png|jpe?g|gif|webp|avif|svg|mp3|ogg|wav|m4a|mp4|webm|json|css|wasm|glb|gltf|woff2?|ttf"
+const LOADED_LINK = /\brel\s*=\s*["']?(?:stylesheet|modulepreload|preload)\b/i
+const KEYBOARD = /\bkey(?:down|up|press)\b|createCursorKeys/i
+const TOUCH = /\btouch(?:start|move|end)\b|\bpointer(?:down|move|up)\b|\bmouse(?:down|move|up)\b/i
+
+function* htmlReferences(html) {
+  const tags =
+    /<(script|link|img|source|audio|video|track|iframe|embed|object|base)\b([^>]*)>/gi
+  const attributes =
+    /(?<![\w-])(src|href|poster|data)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
+  for (const [, tag, rest] of html.matchAll(tags)) {
+    // Icons and the like do not stop a game from running
+    if (tag.toLowerCase() === "link" && !LOADED_LINK.test(rest)) continue
+    for (const [, , double, single, bare] of rest.matchAll(attributes)) {
+      const reference = double ?? single ?? bare
+      // <base href="./"> names a folder, not a file; only "/" breaks it
+      if (tag.toLowerCase() === "base" && !reference.startsWith("/")) continue
+      yield reference
+    }
+  }
+}
+
+function* cssReferences(css) {
+  for (const [, , reference] of css.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi))
+    yield reference.trim()
+}
+
+function* scriptReferences(script) {
+  const patterns = [
+    new RegExp(`(["'\`])([^"'\`\\n\\\\$<>{}|*]{1,200}\\.(?:${ASSET}))(?:\\?[^"'\`\\n]*)?\\1`, "gi"),
+    /\b(?:from|import)\s*\(?\s*(["'])(\.{0,2}\/[^"'\n]+)\1/g,
+    /\b(?:Worker|importScripts)\s*\(\s*(["'`])([^"'`\n$]+)\1/g,
+  ]
+  for (const pattern of patterns)
+    for (const [, , reference] of script.matchAll(pattern))
+      // ".png" alone is glued to a name somewhere else
+      if (!reference.startsWith(".") || reference.includes("/")) yield reference
+}
+
+/** The packed file a reference means, or null when it points outside the game. */
+function target(from, reference) {
+  const path = reference.replace(/[?#].*$/, "")
+  if (!path || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(path)) return null
+  let decoded = path
+  try {
+    decoded = decodeURIComponent(path)
+  } catch {}
+  return decoded.startsWith("/")
+    ? decoded
+    : posix.join(posix.dirname(from), decoded)
+}
+
+/** Returns the files to pack and what is wrong with them. */
+function inspect(root) {
+  let isFolder = false
+  try {
+    isFolder = statSync(root).isDirectory()
+  } catch {}
+  if (!isFolder) throw new Stop(`找不到資料夾：${root}`)
+
+  const names = listFiles(root)
+  const errors = []
+  const warnings = []
+  const add = (list, text, fix, places = []) => list.push({ text, fix, places })
+
+  if (!names.includes("index.html")) {
+    const built = ["dist", "build", "out"].find((folder) =>
+      names.includes(`${folder}/index.html`),
+    )
+    add(
+      errors,
+      "資料夾最外層沒有 index.html",
+      built
+        ? `改用 ${join(root, built)} 這個資料夾`
+        : "選擇直接包含 index.html 的資料夾；需要 build 的專案請先 build，再選輸出的資料夾",
+    )
+  }
+  if (names.length > MAX_FILES)
+    add(
+      errors,
+      `有 ${names.length} 個檔案，上限是 ${MAX_FILES} 個`,
+      "移除用不到的檔案，或把小圖合併成一張",
+    )
+  const sizes = names.map((name) => [name, statSync(join(root, name)).size])
+  const total = sizes.reduce((sum, [, size]) => sum + size, 0)
+  if (total > MAX_GAME_BYTES)
+    add(
+      errors,
+      `總共 ${megabytes(total)}，上限是 ${megabytes(MAX_GAME_BYTES)}`,
+      "先壓縮或移除最大的檔案",
+      sizes
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([name, size]) => `${name}（${megabytes(size)}）`),
+    )
+  // The rest reads every file, which only makes sense for a real game folder
+  if (errors.length) return { files: [], total, errors, warnings }
+
+  const files = names.map((name) => [name, readFileSync(join(root, name))])
+  const known = new Set(names)
+  const knownNames = new Set(names.map((name) => posix.basename(name)))
+  const found = {
+    absolute: new Set(),
+    missing: new Set(),
+    maybeAbsolute: new Set(),
+    maybeMissing: new Set(),
+  }
+  const look = (from, references, certain) => {
+    for (const reference of references) {
+      const path = target(from, reference)
+      if (path === null || known.has(path)) continue
+      const place = `${from} → ${reference}`
+      if (path.startsWith("/"))
+        found[certain ? "absolute" : "maybeAbsolute"].add(place)
+      else if (certain) found.missing.add(place)
+      // Scripts often add the folder later, so the bare name is enough
+      else if (!knownNames.has(posix.basename(path)))
+        found.maybeMissing.add(place)
+    }
+  }
+  let code = ""
+  const leaking = names.filter((name) => SECRET_FILE.test(name))
+  const googleKeys = []
+  for (const [name, content] of files) {
+    const text = content.toString("latin1")
+    if (SECRET_PATTERN.test(text) && !leaking.includes(name)) leaking.push(name)
+    if (GOOGLE_KEY.test(text)) googleKeys.push(name)
+    const kind = posix.extname(name).toLowerCase()
+    if (kind === ".css") look(name, cssReferences(content.toString()), true)
+    if (kind === ".js" || kind === ".mjs") {
+      const script = content.toString()
+      look(name, scriptReferences(script), false)
+      // Game engines contain both kinds of input, whatever the game uses
+      if (!name.endsWith(".min.js") && content.length < 500_000) code += script
+    }
+    if (kind === ".html" || kind === ".htm") {
+      const html = content.toString().replace(/<!--[\s\S]*?-->/g, "")
+      const scripts = /(<script\b[^>]*>)([\s\S]*?)<\/script>/gi
+      for (const [, , script] of html.matchAll(scripts)) {
+        look(name, scriptReferences(script), false)
+        code += script
+      }
+      const markup = html.replace(scripts, "$1</script>")
+      code += markup
+      look(name, htmlReferences(markup), true)
+      look(name, cssReferences(markup), true)
+      if (name === "index.html" && !/<meta\b[^>]*\bname\s*=\s*["']?viewport\b/i.test(markup))
+        add(
+          warnings,
+          "index.html 沒有 viewport 設定，手機上畫面會縮得很小",
+          '在 <head> 加上 <meta name="viewport" content="width=device-width, initial-scale=1">',
+        )
+    }
+  }
+
+  const absoluteFix =
+    "改成相對路徑（/assets/x.js 改成 ./assets/x.js）；Vite 專案把 base 設成 \"./\" 再重新 build"
+  const absoluteReason =
+    "用「/」開頭的路徑會找不到檔案，因為遊戲放在 /<版本 id>/ 底下"
+  const missingFix =
+    "補上檔案，或改正檔名；大小寫也要完全相同，「.」開頭的檔案不會打包"
+  if (googleKeys.length)
+    add(
+      warnings,
+      "程式裡有 Google API 金鑰，送出後任何玩家都看得到",
+      "Gemini 的金鑰一定要移除；Firebase 這類公開用的金鑰，要先限制只能用在哪些網站",
+      googleKeys,
+    )
+  if (leaking.length)
+    add(
+      errors,
+      "這些檔案看起來有密碼或金鑰，送出後任何玩家都看得到",
+      `從遊戲資料夾移除。金鑰如果曾經公開過，也要換新；上架金鑰到 ${SITE}/publish-key 換`,
+      leaking,
+    )
+  if (found.absolute.size)
+    add(errors, absoluteReason, absoluteFix, [...found.absolute])
+  if (found.missing.size)
+    add(errors, "有用到但不存在的檔案", missingFix, [...found.missing])
+  if (found.maybeAbsolute.size)
+    add(warnings, `程式裡可能${absoluteReason}`, absoluteFix, [
+      ...found.maybeAbsolute,
+    ])
+  if (found.maybeMissing.size)
+    add(warnings, "程式裡可能用到不存在的檔案", missingFix, [
+      ...found.maybeMissing,
+    ])
+  if (KEYBOARD.test(code) && !TOUCH.test(code))
+    add(
+      warnings,
+      "看起來只能用鍵盤玩，手機玩家會動不了",
+      "加上觸控操作，例如畫面上的方向按鈕，或用 pointerdown 事件",
+    )
+  return { files, total, errors, warnings }
+}
+
+function megabytes(bytes) {
+  return `${(bytes / 1024 / 1024).toFixed(1)}MB`
+}
+
+function describe(title, problems) {
+  if (!problems.length) return ""
+  const lines = problems.map(({ text, fix, places }, index) => {
+    const shown = places.slice(0, 10).map((place) => `\n     - ${place}`)
+    const more = places.length > 10 ? `\n     - …還有 ${places.length - 10} 個` : ""
+    return `  ${index + 1}. ${text}${shown.join("")}${more}\n     修法：${fix}`
+  })
+  return `\n${title}\n${lines.join("\n")}\n`
+}
+
+function report({ files, total, errors, warnings }) {
+  if (!errors.length)
+    console.log(`會打包 ${files.length} 個檔案，共 ${megabytes(total)}`)
+  console.log(
+    describe("必須修正：", errors) + describe("需要注意：", warnings) ||
+      "檢查通過，沒有發現問題。",
+  )
+}
+
+// ----------------------------------------------------------------------- zip
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, value) => {
+  for (let bit = 0; bit < 8; bit++)
+    value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1
+  return value >>> 0
+})
+
+function crc32(content) {
+  let crc = 0xffffffff
+  for (const byte of content) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+function zip(files) {
+  const bodies = []
+  const directory = []
+  let offset = 0
+  for (const [name, content] of files) {
+    const encodedName = Buffer.from(name)
+    const packed = deflateRawSync(content)
+    // Fields shared by the local and the central header
+    const fields = Buffer.alloc(26)
+    fields.writeUInt16LE(20, 0) // version needed
+    fields.writeUInt16LE(0x0800, 2) // names are UTF-8
+    fields.writeUInt16LE(8, 4) // deflate
+    fields.writeUInt16LE(0x21, 8) // 1980-01-01
+    fields.writeUInt32LE(crc32(content), 10)
+    fields.writeUInt32LE(packed.length, 14)
+    fields.writeUInt32LE(content.length, 18)
+    fields.writeUInt16LE(encodedName.length, 22)
+    const local = Buffer.concat([Buffer.from("PK\x03\x04"), fields, encodedName, packed])
+    const tail = Buffer.alloc(14)
+    tail.writeUInt32LE(offset, 10)
+    directory.push(Buffer.from("PK\x01\x02\x14\x00"), fields, tail, encodedName)
+    bodies.push(local)
+    offset += local.length
+  }
+  const central = Buffer.concat(directory)
+  const end = Buffer.alloc(22)
+  end.write("PK\x05\x06", "latin1")
+  end.writeUInt16LE(files.length, 8)
+  end.writeUInt16LE(files.length, 10)
+  end.writeUInt32LE(central.length, 12)
+  end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...bodies, central, end])
+}
+
+// --------------------------------------------------------------- publish key
+
+/** In the user's own config folder, so it is never part of a project. */
+function keyFile() {
+  const config =
+    process.platform === "win32"
+      ? process.env.APPDATA || join(homedir(), "AppData", "Roaming")
+      : process.env.XDG_CONFIG_HOME || join(homedir(), ".config")
+  return join(config, "gaming-shop", "publish-key.json")
+}
+
+function savedKey() {
+  try {
+    const saved = JSON.parse(readFileSync(keyFile(), "utf8"))
+    return saved.site === SITE ? saved.key : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function saveKey() {
+  if (process.stdin.isTTY) console.log("貼上上架金鑰，然後按 Enter：")
+  let key = ""
+  for await (const line of createInterface({ input: process.stdin })) {
+    key = line.match(KEY_PATTERN)?.[0] ?? ""
+    break
+  }
+  if (!key)
+    throw new Stop(`這不是完整的上架金鑰，請到 ${SITE}/publish-key 重新產生並整段複製`)
+  await api("GET", "/creator/games", key)
+  mkdirSync(dirname(keyFile()), { recursive: true, mode: 0o700 })
+  // A new file each time: the mode only counts when the file is created
+  rmSync(keyFile(), { force: true })
+  writeFileSync(keyFile(), JSON.stringify({ site: SITE, key }), { mode: 0o600 })
+  console.log(`金鑰可以使用，已存到 ${keyFile()}`)
+}
+
+// ----------------------------------------------------------------------- API
+
+async function send(url, options) {
+  let response
+  try {
+    response = await fetch(url, options)
+  } catch (error) {
+    throw new Stop(`連不到 ${new URL(url).origin}（${error.cause?.code ?? error.message}），請稍後再試`)
+  }
+  if (response.ok) return response
+  const text = await response.text()
+  let detail
+  try {
+    detail = JSON.parse(text).detail
+  } catch {}
+  throw new Stop(
+    typeof detail === "string"
+      ? detail
+      : `網站回報錯誤 ${response.status}：${text.slice(0, 300)}`,
+  )
+}
+
+async function api(method, path, key, body) {
+  const response = await send(`${SITE}/api/v1${path}`, {
+    method,
+    body,
+    headers: { Authorization: `Bearer ${key}` },
+  })
+  return response.json()
+}
+
+// ------------------------------------------------------------------- publish
+
+async function publish(root, options) {
+  const result = inspect(root)
+  report(result)
+  if (result.errors.length) throw new Stop("還沒送出。修正後再執行一次。")
+
+  const missing = []
+  if (result.warnings.length && !options["accept-warnings"])
+    missing.push("先修正上面的問題；創作者看過後決定不改，才加 --accept-warnings")
+  if (!options.slug) missing.push("--slug：遊戲代號，只能用小寫英文、數字和連字號，之後不能改")
+  for (const [name, label, limit] of [
+    ["title", "標題", 80],
+    ["description", "介紹", 500],
+  ]) {
+    const length = [...(options[name] ?? "").trim()].length
+    if (!length || length > limit) missing.push(`--${name}：${label}，1–${limit} 個字`)
+  }
+  let cover
+  try {
+    cover = readFileSync(options.cover)
+  } catch {
+    missing.push("--cover：封面圖片的路徑，PNG 或 JPG，最大 2MB")
+  }
+  if (!options["creator-confirmed-rights"])
+    missing.push(
+      `--creator-confirmed-rights：請創作者本人確認「我擁有這款遊戲的版權，並同意上架規則（${SITE}/rules）」，本人回答同意後才能加`,
+    )
+  const key = savedKey()
+  if (!key)
+    missing.push(`上架金鑰：請創作者到 ${SITE}/publish-key 產生，再用 save-key 存起來`)
+  if (missing.length)
+    throw new Stop(`還沒送出，還缺：\n${missing.map((item) => `  - ${item}`).join("\n")}`)
+
+  const form = new FormData()
+  form.set("slug", options.slug)
+  form.set("title", options.title.trim())
+  form.set("description", options.description.trim())
+  form.set("is_horror", String(options.horror))
+  form.set("rights_confirmed", "true")
+  form.set("cover", new Blob([cover]), basename(options.cover))
+  const ticket = await api("POST", "/creator/versions", key, form)
+  await send(ticket.upload_url, {
+    method: "PUT",
+    headers: ticket.upload_headers,
+    body: zip(result.files),
+  })
+  const version = await api("POST", `/creator/versions/${ticket.version_id}/submit`, key)
+  console.log(
+    `已送審：「${version.title}」版本 ${version.number}。站長核准後才會公開。\n查看狀態：${SITE}/my-games`,
+  )
+}
+
+// ---------------------------------------------------------------------- main
+
+async function main() {
+  let parsed
+  try {
+    parsed = parseArgs({
+      allowPositionals: true,
+      options: {
+        slug: { type: "string" },
+        title: { type: "string" },
+        description: { type: "string" },
+        cover: { type: "string" },
+        horror: { type: "boolean", default: false },
+        "creator-confirmed-rights": { type: "boolean", default: false },
+        "accept-warnings": { type: "boolean", default: false },
+      },
+    })
+  } catch (error) {
+    throw new Stop(`${error.message}\n\n${USAGE}`)
+  }
+  const [command, folder] = parsed.positionals
+  if (command === "save-key") return saveKey()
+  if (command === "check" && folder) {
+    const result = inspect(folder)
+    report(result)
+    if (result.errors.length) process.exitCode = 1
+    return
+  }
+  if (command === "publish" && folder) return publish(folder, parsed.values)
+  throw new Stop(USAGE)
+}
+
+main().catch((error) => {
+  console.error(error instanceof Stop ? error.message : error)
+  process.exitCode = 1
+})
