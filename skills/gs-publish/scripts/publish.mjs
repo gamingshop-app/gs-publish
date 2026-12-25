@@ -34,6 +34,8 @@ const SECRET_PATTERN = new RegExp(
 )
 const SECRET_FILE =
   /(?:^|\/)(?:id_(?:rsa|dsa|ecdsa|ed25519)|(?:credentials|secrets?|service[-_]?account[^/]*|client_secret[^/]*)\.json|[^/]+\.(?:pem|p12|pfx|key|keystore|jks))$/i
+// Games call their hidden rooms this too, so the message says how to go on
+const SECRETS_FILE = /(?:^|\/)secrets?\.json$/i
 // Firebase and others publish keys like this on purpose, Gemini never does
 const GOOGLE_KEY = /\bAIza[\w-]{35}/
 
@@ -42,6 +44,7 @@ const USAGE = `用法：
   node publish.mjs save-key            （從標準輸入讀取上架金鑰）
   node publish.mjs publish <遊戲資料夾> --slug <遊戲代號> --title <標題>
       --description <介紹> --cover <封面 PNG 或 JPG> [--horror]
+      [--link <商店或官網網址>]…
       --creator-confirmed-rights [--accept-warnings]`
 
 /** Something the creator has to know; shown without a stack trace. */
@@ -234,12 +237,21 @@ function inspect(root) {
       "Gemini 的金鑰一定要移除；Firebase 這類公開用的金鑰，要先限制只能用在哪些網站",
       googleKeys,
     )
-  if (leaking.length)
+  const secretsFiles = leaking.filter((name) => SECRETS_FILE.test(name))
+  const otherLeaks = leaking.filter((name) => !SECRETS_FILE.test(name))
+  if (secretsFiles.length)
+    add(
+      errors,
+      "這個檔名通常用來放密碼或金鑰，所以不能送出",
+      "先看檔案內容。如果是遊戲資料（例如隱藏關卡），把檔案改名，例如 hidden-rooms.json，並一起改遊戲裡讀取它的地方；真的有密碼或金鑰就不要改名，從遊戲資料夾移除並換新",
+      secretsFiles,
+    )
+  if (otherLeaks.length)
     add(
       errors,
       "這些檔案看起來有密碼或金鑰，送出後任何玩家都看得到",
       `從遊戲資料夾移除。金鑰如果曾經公開過，也要換新；上架金鑰到 ${SITE}/publish-key 換`,
-      leaking,
+      otherLeaks,
     )
   if (found.absolute.size)
     add(errors, absoluteReason, absoluteFix, [...found.absolute])
@@ -440,6 +452,7 @@ async function publish(root, options) {
   form.set("title", options.title.trim())
   form.set("description", options.description.trim())
   form.set("is_horror", String(options.horror))
+  for (const link of options.link) form.append("links", link)
   form.set("rights_confirmed", "true")
   form.set("cover", new Blob([cover]), basename(options.cover))
   const ticket = await api("POST", "/creator/versions", key, form)
@@ -449,8 +462,12 @@ async function publish(root, options) {
     body: zip(result.files),
   })
   const version = await api("POST", `/creator/versions/${ticket.version_id}/submit`, key)
+  const { links: sent = [] } = version
+  const links = sent.length
+    ? `附上的連結：\n${sent.map((link) => `  - ${link}`).join("\n")}`
+    : "這個版本沒有附連結。"
   console.log(
-    `已送審：「${version.title}」版本 ${version.number}。站長核准後才會公開。\n查看狀態：${SITE}/my-games`,
+    `已送審：「${version.title}」版本 ${version.number}。站長核准後才會公開。\n${links}\n查看狀態：${SITE}/my-games`,
   )
 }
 
@@ -467,6 +484,7 @@ async function main() {
         description: { type: "string" },
         cover: { type: "string" },
         horror: { type: "boolean", default: false },
+        link: { type: "string", multiple: true, default: [] },
         "creator-confirmed-rights": { type: "boolean", default: false },
         "accept-warnings": { type: "boolean", default: false },
       },
