@@ -52,7 +52,13 @@ class Stop extends Error {}
 
 // ---------------------------------------------------------------- game files
 
-const SKIPPED = new Set(["node_modules", "skills-lock.json"])
+const SKIPPED = new Set([
+  "node_modules",
+  "skills-lock.json",
+  // Notes for AI tools, not for players
+  "AGENTS.md",
+  "CLAUDE.md",
+])
 
 /** Every file that would be packed. Dotfiles (.git, .env…) never are. */
 function listFiles(root, folder = "") {
