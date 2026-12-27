@@ -39,11 +39,19 @@ const SECRETS_FILE = /(?:^|\/)secrets?\.json$/i
 // Firebase and others publish keys like this on purpose, Gemini never does
 const GOOGLE_KEY = /\bAIza[\w-]{35}/
 
+const DEVICES = new Map([
+  ["phone", "只適合手機"],
+  ["computer", "只適合電腦"],
+  ["both", "手機和電腦都可以"],
+])
+const DEVICES_HELP = `--devices：適合的裝置，${[...DEVICES].map(([name, text]) => `${name}（${text}）`).join("、")}`
+
 const USAGE = `用法：
-  node publish.mjs check <遊戲資料夾>
+  node publish.mjs check <遊戲資料夾> [--devices phone|computer|both]
   node publish.mjs save-key            （從標準輸入讀取上架金鑰）
   node publish.mjs publish <遊戲資料夾> --slug <遊戲代號> --title <標題>
-      --description <介紹> --cover <封面 PNG 或 JPG> [--horror]
+      --description <介紹> --cover <封面 PNG 或 JPG>
+      --devices phone|computer|both [--horror]
       [--link <商店或官網網址>]…
       --creator-confirmed-rights [--accept-warnings]`
 
@@ -127,8 +135,8 @@ function target(from, reference) {
     : posix.join(posix.dirname(from), decoded)
 }
 
-/** Returns the files to pack and what is wrong with them. */
-function inspect(root) {
+/** Returns the files to pack and what is wrong with them on these devices. */
+function inspect(root, devices) {
   let isFolder = false
   try {
     isFolder = statSync(root).isDirectory()
@@ -221,7 +229,11 @@ function inspect(root) {
       code += markup
       look(name, htmlReferences(markup), true)
       look(name, cssReferences(markup), true)
-      if (name === "index.html" && !/<meta\b[^>]*\bname\s*=\s*["']?viewport\b/i.test(markup))
+      if (
+        name === "index.html" &&
+        devices !== "computer" &&
+        !/<meta\b[^>]*\bname\s*=\s*["']?viewport\b/i.test(markup)
+      )
         add(
           warnings,
           "index.html 沒有 viewport 設定，手機上畫面會縮得很小",
@@ -271,11 +283,11 @@ function inspect(root) {
     add(warnings, "程式裡可能用到不存在的檔案", missingFix, [
       ...found.maybeMissing,
     ])
-  if (KEYBOARD.test(code) && !TOUCH.test(code))
+  if (devices !== "computer" && KEYBOARD.test(code) && !TOUCH.test(code))
     add(
       warnings,
       "看起來只能用鍵盤玩，手機玩家會動不了",
-      "加上觸控操作，例如畫面上的方向按鈕，或用 pointerdown 事件",
+      "加上觸控操作，例如畫面上的方向按鈕，或用 pointerdown 事件；創作者決定只給電腦玩，就用 --devices computer",
     )
   return { files, total, errors, warnings }
 }
@@ -422,7 +434,7 @@ async function api(method, path, key, body) {
 // ------------------------------------------------------------------- publish
 
 async function publish(root, options) {
-  const result = inspect(root)
+  const result = inspect(root, options.devices)
   report(result)
   if (result.errors.length) throw new Stop("還沒送出。修正後再執行一次。")
 
@@ -437,6 +449,7 @@ async function publish(root, options) {
     const length = [...(options[name] ?? "").trim()].length
     if (!length || length > limit) missing.push(`--${name}：${label}，1–${limit} 個字`)
   }
+  if (!DEVICES.has(options.devices)) missing.push(DEVICES_HELP)
   let cover
   try {
     cover = readFileSync(options.cover)
@@ -457,6 +470,7 @@ async function publish(root, options) {
   form.set("slug", options.slug)
   form.set("title", options.title.trim())
   form.set("description", options.description.trim())
+  form.set("devices", options.devices)
   form.set("is_horror", String(options.horror))
   for (const link of options.link) form.append("links", link)
   form.set("rights_confirmed", "true")
@@ -473,7 +487,7 @@ async function publish(root, options) {
     ? `附上的連結：\n${sent.map((link) => `  - ${link}`).join("\n")}`
     : "這個版本沒有附連結。"
   console.log(
-    `已送審：「${version.title}」版本 ${version.number}。站長核准後才會公開。\n${links}\n查看狀態：${SITE}/my-games`,
+    `已送審：「${version.title}」版本 ${version.number}。站長核准後才會公開。\n適合的裝置：${DEVICES.get(options.devices)}\n${links}\n查看狀態：${SITE}/my-games`,
   )
 }
 
@@ -489,6 +503,7 @@ async function main() {
         title: { type: "string" },
         description: { type: "string" },
         cover: { type: "string" },
+        devices: { type: "string" },
         horror: { type: "boolean", default: false },
         link: { type: "string", multiple: true, default: [] },
         "creator-confirmed-rights": { type: "boolean", default: false },
@@ -501,7 +516,9 @@ async function main() {
   const [command, folder] = parsed.positionals
   if (command === "save-key") return saveKey()
   if (command === "check" && folder) {
-    const result = inspect(folder)
+    const { devices } = parsed.values
+    if (devices !== undefined && !DEVICES.has(devices)) throw new Stop(DEVICES_HELP)
+    const result = inspect(folder, devices)
     report(result)
     if (result.errors.length) process.exitCode = 1
     return
