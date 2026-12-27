@@ -87,6 +87,25 @@ const ASSET =
 const LOADED_LINK = /\brel\s*=\s*["']?(?:stylesheet|modulepreload|preload)\b/i
 const KEYBOARD = /\bkey(?:down|up|press)\b|createCursorKeys/i
 const TOUCH = /\btouch(?:start|move|end)\b|\bpointer(?:down|move|up)\b|\bmouse(?:down|move|up)\b/i
+// Ads run only through our own SDK (sdk/v1.js on the site). This finds what loads
+// or calls an ad library. Google Analytics, links to a game portal and names of
+// the game's own (googleTag) are no ads
+const AD_CODE = new RegExp(
+  [
+    "\\bwindow\\.adsbygoogle\\b",
+    "\\badsbygoogle\\.push\\b",
+    "\\bgoogletag\\.(?:cmd|pubads)\\b",
+    "googlesyndication\\.com/pagead/",
+    "\\bgoogletagservices\\.com/tag/",
+    "pubads\\.g\\.doubleclick\\.net/(?:tag|gampad)/",
+    "\\bimasdk\\.googleapis\\.com/js/",
+    "\\bapi\\.gamemonetize\\.com/",
+    "\\bhtml5\\.api\\.gamedistribution\\.com/",
+    "\\bsdk\\.crazygames\\.com/",
+    "\\bgame-cdn\\.poki\\.com/",
+    "\\bapi\\.adinplay\\.com/",
+  ].join("|"),
+)
 
 function* htmlReferences(html) {
   const tags =
@@ -206,6 +225,7 @@ function inspect(root, devices) {
   let code = ""
   const leaking = names.filter((name) => SECRET_FILE.test(name))
   const googleKeys = []
+  const adCode = []
   for (const [name, content] of files) {
     const text = content.toString("latin1")
     if (SECRET_PATTERN.test(text) && !leaking.includes(name)) leaking.push(name)
@@ -214,12 +234,14 @@ function inspect(root, devices) {
     if (kind === ".css") look(name, cssReferences(content.toString()), true)
     if (kind === ".js" || kind === ".mjs") {
       const script = content.toString()
+      if (AD_CODE.test(script)) adCode.push(name)
       look(name, scriptReferences(script), false)
       // Game engines contain both kinds of input, whatever the game uses
       if (!name.endsWith(".min.js") && content.length < 500_000) code += script
     }
     if (kind === ".html" || kind === ".htm") {
       const html = content.toString().replace(/<!--[\s\S]*?-->/g, "")
+      if (AD_CODE.test(html)) adCode.push(name)
       const scripts = /(<script\b[^>]*>)([\s\S]*?)<\/script>/gi
       for (const [, , script] of html.matchAll(scripts)) {
         look(name, scriptReferences(script), false)
@@ -270,6 +292,13 @@ function inspect(root, devices) {
       "這些檔案看起來有密碼或金鑰，送出後任何玩家都看得到",
       `從遊戲資料夾移除。金鑰如果曾經公開過，也要換新；上架金鑰到 ${SITE}/publish-key 換`,
       otherLeaks,
+    )
+  if (adCode.length)
+    add(
+      errors,
+      "這些檔案有其他廣告商的程式碼，Gaming Shop 的遊戲只能用我們的 SDK 放廣告",
+      `移除這些程式碼。想放廣告的話，照 ${SITE}/AGENTS.md 的「廣告」改用我們的 SDK`,
+      adCode,
     )
   if (found.absolute.size)
     add(errors, absoluteReason, absoluteFix, [...found.absolute])
