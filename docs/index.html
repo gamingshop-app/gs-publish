@@ -127,7 +127,7 @@
       </a>
       <div class="tools">
         <a href="https://github.com/gamingshop-app/gs-publish">GitHub</a>
-        <select id="language" aria-label="Language">
+        <select id="choose-language" aria-label="Language">
           <option value="zh-Hant">繁體中文</option>
           <option value="en">English</option>
           <option value="ja">日本語</option>
@@ -331,9 +331,9 @@
         </div>
         <div>
           <dt><code>leaderboard.list({ period?, board?, order?, limit? })</code></dt>
-          <dd lang="zh-Hant">讀取排行榜。回傳 <code>entries</code>、玩家自己的 <code>me</code>、<code>total</code> 和 <code>resetAt</code>。</dd>
-          <dd lang="en">Reads a board. Returns <code>entries</code>, the player’s own <code>me</code>, <code>total</code> and <code>resetAt</code>.</dd>
-          <dd lang="ja">ランキングを取得します。<code>entries</code>、自分の順位 <code>me</code>、<code>total</code>、<code>resetAt</code> を返します。</dd>
+          <dd lang="zh-Hant">讀取排行榜。回傳 <code>entries</code>、玩家自己的成績 <code>me</code>（沒有成績時是 <code>null</code>）、<code>total</code> 和 <code>resetAt</code>。</dd>
+          <dd lang="en">Reads a board. Returns <code>entries</code>, the player’s own score <code>me</code> (<code>null</code> without one), <code>total</code> and <code>resetAt</code>.</dd>
+          <dd lang="ja">ランキングを取得します。<code>entries</code>、自分の記録 <code>me</code>（まだなければ <code>null</code>）、<code>total</code>、<code>resetAt</code> を返します。</dd>
         </div>
       </dl>
       <h3>
@@ -368,9 +368,9 @@
         </div>
         <div>
           <dt><code>metadata</code></dt>
-          <dd lang="zh-Hant">跟著名次顯示的小資料，例如用了哪個角色。最多 512 bytes。</dd>
-          <dd lang="en">Small data to show next to the rank, such as the character used. Up to 512 bytes.</dd>
-          <dd lang="ja">使ったキャラクターなど、順位と一緒に表示する小さなデータ。512バイトまで。</dd>
+          <dd lang="zh-Hant">跟著名次顯示的小資料，例如用了哪個角色。最多 512 bytes、4 層。裡面的 <code>NaN</code> 和 <code>Infinity</code> 會變成 <code>null</code>，不會報錯。</dd>
+          <dd lang="en">Small data to show next to the rank, such as the character used. Up to 512 bytes, 4 levels deep. <code>NaN</code> and <code>Infinity</code> in it become <code>null</code> without an error.</dd>
+          <dd lang="ja">使ったキャラクターなど、順位と一緒に表示する小さなデータ。512バイト、4階層まで。<code>NaN</code> と <code>Infinity</code> はエラーにならず <code>null</code> に変わります。</dd>
         </div>
         <div>
           <dt><code>period</code></dt>
@@ -385,9 +385,9 @@
           <dd lang="ja">取得する件数。1〜100、省略時は20。</dd>
         </div>
       </dl>
-      <p lang="zh-Hant">一局結束才送一次分數。每位玩家每分鐘最多 15 次。</p>
-      <p lang="en">Send one score at the end of a round. Up to 15 a minute for each player.</p>
-      <p lang="ja">スコアは1プレイの終わりに1回だけ送ります。プレイヤーごとに1分15回までです。</p>
+      <p lang="zh-Hant">一局結束才送一次分數。每位玩家每分鐘最多 15 次，同一個網路每 10 分鐘最多 60 次。</p>
+      <p lang="en">Send one score at the end of a round. Up to 15 a minute for each player and 60 in 10 minutes per network.</p>
+      <p lang="ja">スコアは1プレイの終わりに1回だけ送ります。プレイヤーごとに1分15回、同じネットワークから10分60回までです。</p>
     </section>
     <section aria-labelledby="daily">
       <h2 id="daily">
@@ -405,9 +405,9 @@
       <dl>
         <div>
           <dt><code>daily.getSeed({ key? })</code></dt>
-          <dd lang="zh-Hant">回傳 <code>seed</code>（0 到 2³² − 1 的整數）、<code>hex</code>、<code>date</code> 和 <code>resetAt</code>。一天要好幾個數字時，用不同的 <code>key</code>。</dd>
-          <dd lang="en">Returns <code>seed</code> (a whole number from 0 to 2³² − 1), <code>hex</code>, <code>date</code> and <code>resetAt</code>. Use a different <code>key</code> for each number you need in a day.</dd>
-          <dd lang="ja"><code>seed</code>（0〜2³² − 1の整数）、<code>hex</code>、<code>date</code>、<code>resetAt</code> を返します。1日に複数の数字が必要なときは <code>key</code> を変えます。</dd>
+          <dd lang="zh-Hant">回傳 <code>seed</code>（0 到 2³² − 1 的整數）、<code>hex</code>、<code>date</code> 和 <code>resetAt</code>。一天要好幾個數字時，用不同的 <code>key</code>，預設 <code>"default"</code>。</dd>
+          <dd lang="en">Returns <code>seed</code> (a whole number from 0 to 2³² − 1), <code>hex</code>, <code>date</code> and <code>resetAt</code>. Use a different <code>key</code> for each number you need in a day; <code>"default"</code> if left out.</dd>
+          <dd lang="ja"><code>seed</code>（0〜2³² − 1の整数）、<code>hex</code>、<code>date</code>、<code>resetAt</code> を返します。1日に複数の数字が必要なときは <code>key</code> を変えます。省略時は <code>"default"</code> です。</dd>
         </div>
       </dl>
     </section>
@@ -437,15 +437,15 @@ async function saveProgress(progress) {
       <dl>
         <div>
           <dt><code>save.get({ slot? })</code></dt>
-          <dd lang="zh-Hant">讀取存檔。還沒有存檔時，<code>data</code> 是 <code>null</code>。</dd>
-          <dd lang="en">Reads a save. <code>data</code> is <code>null</code> when there is none yet.</dd>
-          <dd lang="ja">セーブを読み込みます。まだない場合、<code>data</code> は <code>null</code> です。</dd>
+          <dd lang="zh-Hant">讀取存檔。還沒有存檔時，<code>data</code> 是 <code>null</code>。<code>slot</code> 預設 <code>"default"</code>。</dd>
+          <dd lang="en">Reads a save. <code>data</code> is <code>null</code> when there is none yet. <code>slot</code> is <code>"default"</code> if left out.</dd>
+          <dd lang="ja">セーブを読み込みます。まだない場合、<code>data</code> は <code>null</code> です。<code>slot</code> は省略時 <code>"default"</code> です。</dd>
         </div>
         <div>
           <dt><code>save.set({ data, slot? })</code></dt>
-          <dd lang="zh-Hant">寫入存檔。每款遊戲最多 10 個欄位，每個 64 KB。</dd>
-          <dd lang="en">Writes a save. Up to 10 slots of 64 KB each in a game.</dd>
-          <dd lang="ja">セーブを書き込みます。1つのゲームにつき10スロット、各64 KBまで。</dd>
+          <dd lang="zh-Hant">寫入存檔。每款遊戲最多 10 個欄位，每個 64 KB、8 層。</dd>
+          <dd lang="en">Writes a save. Up to 10 slots of 64 KB each in a game, 8 levels deep.</dd>
+          <dd lang="ja">セーブを書き込みます。1つのゲームにつき10スロット、各64 KB、8階層まで。</dd>
         </div>
         <div>
           <dt><code>save.remove({ slot? })</code></dt>
@@ -461,14 +461,20 @@ async function saveProgress(progress) {
         </div>
         <div>
           <dt><code>save.redeemTransferCode({ code })</code></dt>
-          <dd lang="zh-Hant">把存檔複製到這台裝置，同名的欄位會被蓋掉。先問過玩家，完成後再呼叫 <code>save.get()</code>。</dd>
-          <dd lang="en">Copies the saves to this device and overwrites slots with the same name. Ask the player first, and call <code>save.get()</code> afterwards.</dd>
-          <dd lang="ja">この端末にセーブをコピーします。同じ名前のスロットは上書きされます。先にプレイヤーに確認し、終わったら <code>save.get()</code> を呼びます。</dd>
+          <dd lang="zh-Hant">把存檔複製到這台裝置，同名的欄位會被蓋掉；合起來超過 10 個時，其他欄位裡最舊的會被刪除。先問過玩家，完成後再呼叫 <code>save.get()</code>。</dd>
+          <dd lang="en">Copies the saves to this device and overwrites slots with the same name. When there are more than 10 in all, the oldest of the others are deleted. Ask the player first, and call <code>save.get()</code> afterwards.</dd>
+          <dd lang="ja">この端末にセーブをコピーします。同じ名前のスロットは上書きされ、合計が10個を超えると、ほかのスロットの古いものから削除されます。先にプレイヤーに確認し、終わったら <code>save.get()</code> を呼びます。</dd>
         </div>
       </dl>
       <p lang="zh-Hant">在過關、購買這類時候存檔，不要每秒存。</p>
       <p lang="en">Save at breaks, such as the end of a level, and not every second.</p>
       <p lang="ja">毎秒ではなく、ステージクリアや購入などの区切りでセーブしてください。</p>
+      <p lang="zh-Hant">同一個網路每 10 分鐘最多寫入 120 次，繼承碼的產生和兌換各 10 次。</p>
+      <p lang="en">Per network, up to 120 writes in 10 minutes, and 10 transfer codes made and 10 redeemed.</p>
+      <p lang="ja">同じネットワークから10分間に、書き込みは120回、引き継ぎコードの作成と使用はそれぞれ10回までです。</p>
+      <p lang="zh-Hant">測試繼承碼時，產生後先重新整理頁面，再在同一個瀏覽器輸入。兩台裝置之間要等遊戲公開後才能用。</p>
+      <p lang="en">To test a transfer code, make one, reload the page and enter it in the same browser. Between two devices it only works once the game is public.</p>
+      <p lang="ja">引き継ぎコードを試すときは、作成後にページを再読み込みし、同じブラウザで入力します。2台の端末の間で使えるのは、ゲームの公開後です。</p>
     </section>
     <section aria-labelledby="shared">
       <h2 id="shared">
@@ -492,9 +498,9 @@ async function findLevel(isPlayable) {
       <dl>
         <div>
           <dt><code>shared.publish({ payload, name?, pool? })</code></dt>
-          <dd lang="zh-Hant">分享一份資料，最多 16 KB，回傳 <code>item</code>。</dd>
-          <dd lang="en">Shares one item of up to 16 KB and returns <code>item</code>.</dd>
-          <dd lang="ja">16 KBまでのデータを1件共有し、<code>item</code> を返します。</dd>
+          <dd lang="zh-Hant">分享一份資料，最多 16 KB、8 層，回傳 <code>item</code>。</dd>
+          <dd lang="en">Shares one item of up to 16 KB, 8 levels deep, and returns <code>item</code>.</dd>
+          <dd lang="ja">16 KB、8階層までのデータを1件共有し、<code>item</code> を返します。</dd>
         </div>
         <div>
           <dt><code>shared.sample({ pool?, count?, mode?, excludeSelf? })</code></dt>
@@ -509,9 +515,12 @@ async function findLevel(isPlayable) {
           <dd lang="ja">自分のコンテンツを削除します。ゲームの作者はログイン中ならどれでも削除できます。</dd>
         </div>
       </dl>
-      <p lang="zh-Hant">每個 <code>pool</code> 裡，每位玩家留最新 3 筆，全部最多留 1,000 筆。剛上架時還沒有人分享，先準備幾份自己的內容。</p>
-      <p lang="en">Each <code>pool</code> keeps the 3 newest items of a player and the 1,000 newest of all. Nobody has shared anything on the first day, so bring a few of your own.</p>
-      <p lang="ja">各 <code>pool</code> には、プレイヤーごとに最新3件、全体で最新1,000件が残ります。公開直後はまだ共有がないので、自分のコンテンツをいくつか用意しておきましょう。</p>
+      <p lang="zh-Hant"><code>pool</code> 預設 <code>"default"</code>。每個 <code>pool</code> 裡，每位玩家留最新 3 筆，全部最多留 1,000 筆。剛上架時還沒有人分享，先準備幾份自己的內容。</p>
+      <p lang="en"><code>pool</code> is <code>"default"</code> if left out. Each <code>pool</code> keeps the 3 newest items of a player and the 1,000 newest of all. Nobody has shared anything on the first day, so bring a few of your own.</p>
+      <p lang="ja"><code>pool</code> は省略時 <code>"default"</code> です。各 <code>pool</code> には、プレイヤーごとに最新3件、全体で最新1,000件が残ります。公開直後はまだ共有がないので、自分のコンテンツをいくつか用意しておきましょう。</p>
+      <p lang="zh-Hant">每 10 分鐘最多分享 20 次（同一個網路）和 200 次（整款遊戲）。</p>
+      <p lang="en">Up to 20 shares in 10 minutes per network, and 200 for the whole game.</p>
+      <p lang="ja">共有できるのは10分間に、同じネットワークから20回、ゲーム全体で200回までです。</p>
     </section>
     <section aria-labelledby="language">
       <h2 id="language">
@@ -635,9 +644,9 @@ async function onReviveClick(game) {
         </div>
         <div>
           <dt><code>rate_limited</code></dt>
-          <dd lang="zh-Hant">次數太多，過幾分鐘再試。</dd>
-          <dd lang="en">Too many calls. Try again in a few minutes.</dd>
-          <dd lang="ja">回数が多すぎます。数分後にもう一度試してください。</dd>
+          <dd lang="zh-Hant">次數太多，過幾分鐘再試。共用網路的玩家（例如同一間學校）會一起計算。</dd>
+          <dd lang="en">Too many calls. Try again in a few minutes. Players on the same network, such as a school, are counted together.</dd>
+          <dd lang="ja">回数が多すぎます。数分後にもう一度試してください。学校など、同じネットワークのプレイヤーは合わせて数えます。</dd>
         </div>
         <div>
           <dt><code>invalid_code</code></dt>
@@ -702,9 +711,9 @@ async function onReviveClick(game) {
         </div>
         <div>
           <dt><code>invalid_payload</code></dt>
-          <dd lang="zh-Hant">資料不是單純的物件、層數太多，或含有 <code>NaN</code>、<code>Infinity</code>。</dd>
-          <dd lang="en">The data is not a plain object, is nested too deeply, or has <code>NaN</code> or <code>Infinity</code> in it.</dd>
-          <dd lang="ja">データが単純なオブジェクトでないか、階層が深すぎるか、<code>NaN</code> や <code>Infinity</code> を含んでいます。</dd>
+          <dd lang="zh-Hant">資料不是單純的物件、層數太多，或存檔、共享內容裡有 <code>NaN</code>、<code>Infinity</code>。</dd>
+          <dd lang="en">The data is not a plain object, is nested too deeply, or is a save or shared item with <code>NaN</code> or <code>Infinity</code> in it.</dd>
+          <dd lang="ja">データが単純なオブジェクトでないか、階層が深すぎるか、セーブや共有データに <code>NaN</code> や <code>Infinity</code> が含まれています。</dd>
         </div>
         <div>
           <dt><code>payload_too_large</code></dt>
@@ -871,7 +880,7 @@ async function onReviveClick(game) {
     }
     showCopy()
 
-    const language = document.getElementById("language")
+    const language = document.getElementById("choose-language")
     language.value = root.lang
     language.onchange = () => {
       root.lang = language.value
