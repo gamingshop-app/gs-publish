@@ -123,7 +123,8 @@ async function syncNow() {
   if (!result?.ok) return false
 
   const cloud = result.data
-  if (cloud && cloud.saveId !== saved.base && cloud.saveId !== saved.data?.saveId) {
+  const known = saved.data && [saved.base, saved.data.saveId].includes(cloud?.saveId)
+  if (cloud && !known) {
     // 別的裝置存過新進度。這台也有新進度時，只有玩家知道要留哪一份
     const localChanged = saved.data && saved.data.saveId !== saved.base
     if (
@@ -147,7 +148,7 @@ async function syncNow() {
       return false
     }
   }
-  saved.base = data?.saveId ?? null
+  saved.base = data?.saveId
   writeLocal()
   return true
 }

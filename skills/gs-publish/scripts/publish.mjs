@@ -151,10 +151,11 @@ const isSdk = (src) => {
   }
 }
 
-/** Whether a script names the SDK's address outside its comments. */
+/** Whether a script has the SDK's address, not in a comment, and code to load it. */
 const loadsSdk = (script) =>
   script.includes(SDK) &&
-  script.replace(NO_CODE, (part) => (/^\/[/*]/.test(part) ? " " : part)).includes(SDK)
+  script.replace(NO_CODE, (part) => (/^\/[/*]/.test(part) ? " " : part)).includes(SDK) &&
+  /\bsrc\b|\bimport\b|append|load/i.test(script.replace(NO_CODE, " "))
 
 /** The scripts of a page in their order, without data such as JSON. */
 function* scriptTags(html) {
