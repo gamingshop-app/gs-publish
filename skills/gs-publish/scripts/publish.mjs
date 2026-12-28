@@ -45,13 +45,26 @@ const DEVICES = new Map([
   ["both", "手機和電腦都可以"],
 ])
 const DEVICES_HELP = `--devices：適合的裝置，${[...DEVICES].map(([name, text]) => `${name}（${text}）`).join("、")}`
+const CATEGORIES = new Map([
+  ["healing", "療癒"],
+  ["casual", "休閒"],
+  ["puzzle", "益智"],
+  ["action", "動作"],
+  ["adventure", "冒險"],
+  ["versus", "對戰"],
+  ["simulation", "模擬"],
+  ["horror", "恐怖"],
+])
+const MAX_CATEGORIES = 3
+const CATEGORIES_HELP = `--category：分類，1–${MAX_CATEGORIES} 個，每個加一次，${[...CATEGORIES].map(([name, text]) => `${name}（${text}）`).join("、")}`
 
 const USAGE = `用法：
   node publish.mjs check <遊戲資料夾> [--devices phone|computer|both]
   node publish.mjs save-key            （從標準輸入讀取上架金鑰）
   node publish.mjs publish <遊戲資料夾> --slug <遊戲代號> --title <標題>
       --description <介紹> --cover <封面 PNG 或 JPG>
-      --devices phone|computer|both [--horror]
+      --devices phone|computer|both
+      --category ${[...CATEGORIES.keys()].join("|")}…
       [--link <商店或官網網址>]…
       --creator-confirmed-rights [--accept-warnings]`
 
@@ -664,6 +677,13 @@ async function publish(root, options) {
     if (!length || length > limit) missing.push(`--${name}：${label}，1–${limit} 個字`)
   }
   if (!DEVICES.has(options.devices)) missing.push(DEVICES_HELP)
+  const categories = [...new Set(options.category)]
+  if (
+    !categories.length ||
+    categories.length > MAX_CATEGORIES ||
+    !categories.every((name) => CATEGORIES.has(name))
+  )
+    missing.push(CATEGORIES_HELP)
   let cover
   try {
     cover = readFileSync(options.cover)
@@ -685,7 +705,9 @@ async function publish(root, options) {
   form.set("title", options.title.trim())
   form.set("description", options.description.trim())
   form.set("devices", options.devices)
-  form.set("is_horror", String(options.horror))
+  for (const category of categories) form.append("categories", category)
+  // Also what a server from before there were categories reads
+  form.append("is_horror", String(categories.includes("horror")))
   for (const link of options.link) form.append("links", link)
   form.set("rights_confirmed", "true")
   form.set("cover", new Blob([cover]), basename(options.cover))
@@ -701,7 +723,7 @@ async function publish(root, options) {
     ? `附上的連結：\n${sent.map((link) => `  - ${link}`).join("\n")}`
     : "這個版本沒有附連結。"
   console.log(
-    `已送審：「${version.title}」版本 ${version.number}。站長核准後才會公開。\n適合的裝置：${DEVICES.get(options.devices)}\n${links}\n查看狀態：${SITE}/my-games`,
+    `已送審：「${version.title}」版本 ${version.number}。站長核准後才會公開。\n適合的裝置：${DEVICES.get(options.devices)}\n分類：${categories.map((name) => CATEGORIES.get(name)).join("、")}\n${links}\n查看狀態：${SITE}/my-games`,
   )
 }
 
@@ -718,7 +740,7 @@ async function main() {
         description: { type: "string" },
         cover: { type: "string" },
         devices: { type: "string" },
-        horror: { type: "boolean", default: false },
+        category: { type: "string", multiple: true, default: [] },
         link: { type: "string", multiple: true, default: [] },
         "creator-confirmed-rights": { type: "boolean", default: false },
         "accept-warnings": { type: "boolean", default: false },

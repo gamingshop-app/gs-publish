@@ -52,7 +52,7 @@ node publish.mjs check <遊戲資料夾> --devices <both|phone|computer>
 - **標題**（80 字內）和**介紹**（500 字內）。介紹要寫怎麼玩，以及有哪些操作方式（觸控、滑鼠或鍵盤）。使用 Gaming Shop 內建 SDK（排行榜、每日種子、雲端存檔、共享資料，用法見 https://gamingshop.app/AGENTS.md）不需寫額外連線聲明；遊戲如果會連到創作者自己的外部伺服器，介紹裡才要寫明連到哪裡、收集什麼資料。
 - **封面**：PNG 或 JPG，2MB、1250 萬像素以內，建議 1200×630。沒有的話，可以截一張遊戲畫面。
 - **適合的裝置**：第 2 步選的 `both`、`phone` 或 `computer`。每次送審都要加 `--devices`。
-- **是不是恐怖遊戲**：是的話加 `--horror`，玩家會先看到警告。
+- **分類**：1–3 個最符合的，`healing`（療癒）、`casual`（休閒）、`puzzle`（益智）、`action`（動作）、`adventure`（冒險）、`versus`（對戰）、`simulation`（模擬）、`horror`（恐怖）。玩家用它找遊戲。每個加一次 `--category`，每次送審都要加。恐怖遊戲一定要選 `horror`，玩家會先看到警告。
 - **連結**（選填，最多 5 個）：這款遊戲的商店頁（Steam、App Store、Google Play 等）或創作者的官網，每個加一次 `--link <網址>`。第一個最顯眼，會出現在遊戲下方的控制列。送出新版本時，沒有 `--link` 就沿用上一版的連結；要更換就重新列出全部，要全部移除就用 `--link ""`。
 
 ## 5. 請創作者本人確認版權和規則
@@ -66,7 +66,7 @@ node publish.mjs check <遊戲資料夾> --devices <both|phone|computer>
 ## 6. 送審
 
 ```
-node publish.mjs publish <遊戲資料夾> --slug <遊戲代號> --title "<標題>" --description "<介紹>" --cover <封面路徑> --devices <both|phone|computer> --creator-confirmed-rights
+node publish.mjs publish <遊戲資料夾> --slug <遊戲代號> --title "<標題>" --description "<介紹>" --cover <封面路徑> --devices <both|phone|computer> --category <分類> [--category <分類>]… --creator-confirmed-rights
 ```
 
 創作者決定保留「需要注意」的項目時，再加 `--accept-warnings`。
