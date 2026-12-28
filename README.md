@@ -1,5 +1,7 @@
 # Gaming Shop SDK
 
+**[看 SDK 文件 · Read the docs · ドキュメントを見る](https://gamingshop-app.github.io/gs-publish/)**
+
 [Gaming Shop](https://gamingshop.app) 遊戲的 SDK：排行榜、雲端存檔、每日挑戰、玩家共享內容和廣告，不用自己架伺服器。這裡也有兩個 AI 工具用的 skill。
 
 Leaderboards, cloud saves, daily challenges, shared player content and ads for browser games on [Gaming Shop](https://gamingshop.app), without a server of your own. Two skills for AI coding tools are here too.

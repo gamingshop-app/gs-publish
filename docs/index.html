@@ -1,0 +1,883 @@
+<!doctype html>
+<!-- The SDK's documentation: https://gamingshop-app.github.io/gs-publish/
+     Its source is in the site's own repository, and scripts/sync-skill-repo.sh
+     copies it to gs-publish. Every text is here in three languages; the `lang`
+     of <html> decides which one shows. -->
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gaming Shop SDK</title>
+  <meta name="description" content="瀏覽器遊戲的排行榜、雲端存檔、每日挑戰和玩家共享內容，不用自己架伺服器。Leaderboards, cloud saves and more for browser games, without a server.">
+  <meta property="og:title" content="Gaming Shop SDK">
+  <meta property="og:description" content="瀏覽器遊戲的排行榜、雲端存檔、每日挑戰和玩家共享內容，不用自己架伺服器。">
+  <meta property="og:image" content="https://gamingshop.app/assets/images/preview.png">
+  <link rel="canonical" href="https://gamingshop-app.github.io/gs-publish/">
+  <link rel="icon" href="https://gamingshop.app/assets/images/favicon.png">
+  <script>
+    // Before anything shows: ?lang= from the site, the last choice, the browser
+    const LANGUAGES = ["zh-Hant", "en", "ja"]
+    let saved = null
+    try {
+      saved = localStorage.getItem("language")
+    } catch {}
+    const browser = navigator.language.toLowerCase().split("-")[0]
+    document.documentElement.lang =
+      [new URLSearchParams(location.search).get("lang"), saved].find((value) =>
+        LANGUAGES.includes(value),
+      ) ?? { zh: "zh-Hant", ja: "ja" }[browser] ?? "en"
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --cat: #0c0f10;
+      --eye: #f2cf4e;
+      --page: light-dark(#eceeee, #3a4245);
+      --card: light-dark(#fafbfb, #2e3538);
+      --text: light-dark(#0c0f10, #f6f7f7);
+      --quiet: light-dark(#4c5659, #c5cccf);
+      --line: light-dark(#c8cdcf, #586165);
+      --cjk: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei";
+      font-family: system-ui, -apple-system, var(--cjk), sans-serif;
+      line-height: 1.7;
+      scroll-padding-top: 4.5rem;
+    }
+    :root:lang(ja) { --cjk: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo; }
+    :root[lang="zh-Hant"] body [lang]:not([lang="zh-Hant"]),
+    :root[lang="en"] body [lang]:not([lang="en"]),
+    :root[lang="ja"] body [lang]:not([lang="ja"]) { display: none; }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--text); }
+    a { color: inherit; text-underline-offset: 4px; }
+    :focus-visible { outline: 3px solid var(--quiet); outline-offset: 2px; }
+    .wide { max-width: 72rem; margin: 0 auto; padding: 0 1rem; }
+
+    header { position: sticky; top: 0; z-index: 1; background: var(--eye); color: var(--cat); }
+    header .wide { display: flex; align-items: center; justify-content: space-between; min-height: 3.25rem; gap: 1rem; }
+    header a { text-decoration: none; font-weight: 700; }
+    header a:hover { text-decoration: underline; }
+    .logo { display: flex; align-items: center; gap: .4rem; font-size: 1.125rem; white-space: nowrap; }
+    .logo svg { width: 1.8rem; height: 1.8rem; }
+    .tools { display: flex; align-items: center; gap: 1rem; }
+    /* At least 16px, or iPhones zoom in on it */
+    select { font: inherit; font-size: 1rem; color: inherit; background: transparent; border: 0; padding: .5rem 0; cursor: pointer; }
+    option { color: var(--cat); background: #fff; }
+
+    .top { background: var(--eye); color: var(--cat); padding: 1.75rem 0 2.5rem; }
+    h1 { margin: 0; font-size: clamp(2.25rem, 7vw, 3.25rem); line-height: 1.1; font-weight: 800; }
+    .top p { margin: .75rem 0 0; max-width: 38rem; font-size: 1.125rem; }
+
+    .columns { display: grid; gap: 0 3rem; }
+    nav ul { list-style: none; margin: 0; padding: 1.5rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+    nav a { display: block; padding: .3rem .75rem; border-radius: .5rem; background: var(--card); text-decoration: none; font-size: .9375rem; }
+    nav a:hover { background: var(--cat); color: #fff; }
+    main { min-width: 0; padding-bottom: 4rem; }
+    section { padding-top: 2.5rem; }
+    h2 { margin: 0; font-size: 1.625rem; line-height: 1.3; }
+    h3 { margin: 1.75rem 0 0; font-size: 1.0625rem; }
+    main p, main ul { margin: .75rem 0 0; max-width: 44rem; }
+    main ul { padding-left: 1.25rem; }
+    main li + li { margin-top: .35rem; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .875em; overflow-wrap: anywhere; }
+    :is(p, li, dd) code { padding: .1em .35em; border-radius: .3em; background: light-dark(#dde1e2, #4a5357); }
+
+    .code { position: relative; margin-top: 1rem; }
+    pre { margin: 1rem 0 0; padding: 1rem; overflow-x: auto; border-radius: .5rem; background: var(--cat); color: #f6f7f7; line-height: 1.6; }
+    .code pre { margin: 0; padding-top: 2.75rem; }
+    pre code { overflow-wrap: normal; }
+    pre .comment { color: #a3adb1; }
+    pre .string { color: var(--eye); }
+    .code button { position: absolute; top: .4rem; right: .4rem; font: inherit; font-size: .8125rem; padding: .25rem .7rem; border: 0; border-radius: .4rem; background: #30383b; color: #fff; cursor: pointer; }
+    .code button:hover { background: #48535a; }
+
+    dl { margin: 1rem 0 0; padding: 0 1rem; border-radius: .5rem; background: var(--card); }
+    dl div { padding: .8rem 0; }
+    dl div + div { border-top: 1px solid var(--line); }
+    dt { font-weight: 700; }
+    dd { margin: .2rem 0 0; color: var(--quiet); }
+    .note { margin-top: 1rem; padding: .25rem 1rem 1rem; border-radius: .5rem; background: var(--eye); color: var(--cat); }
+    .note code { background: #0c0f1018; }
+
+    footer { background: var(--cat); color: #fff; padding: 1.5rem 0; font-size: .875rem; }
+    footer .wide { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+
+    /* The footer has it too */
+    @media (max-width: 24rem) {
+      .tools a { display: none; }
+    }
+    @media (min-width: 56rem) {
+      .wide { padding: 0 2rem; }
+      .columns { grid-template-columns: 13rem minmax(0, 1fr); }
+      nav ul { position: sticky; top: 3.25rem; display: block; max-height: calc(100vh - 3.25rem); overflow-y: auto; padding: 2.5rem 0 1rem; }
+      nav a { background: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wide">
+      <a class="logo" href="https://gamingshop.app/">
+        <svg viewBox="4 3 58 58" aria-hidden="true">
+          <path fill-rule="evenodd" d="M9.6 23.2C8.4 16.4 8.7 10.4 10.3 6.8C11.1 5.1 13.1 4.9 14.4 6.1L21.7 12.6C25.1 11.6 28.9 11.6 32.3 12.6L39.6 6.1C40.9 4.9 42.9 5.1 43.7 6.8C45.3 10.4 45.6 16.4 44.4 23.2C44.2 26.2 43.1 28.8 41.4 30.8C45.9 35.6 48.2 43.2 47.9 53.6C51.6 52.9 53.5 49.7 52.8 45.5C52.3 42.6 52.6 39.2 54.4 37.3C55.7 35.9 58 36.4 58.8 38.2C60.2 41.4 59.8 47.4 57.7 52.5C55.2 58.3 50.3 60.5 43.1 60.5L12.1 60.5C8.4 60.5 5.9 57.8 6.2 53.8C6.7 43.9 8.9 36 12.9 30.8C11.1 28.8 9.9 26.2 9.6 23.2zM21.9 39.04c0 -1.52 1.6 -2.48 2.96 -1.68L33.42 44c1.28 0.72 1.28 2.56 0 3.28L24.86 53.84C23.5 54.64 21.9 53.68 21.9 52.16z"/>
+          <g fill="#f2cf4e"><ellipse cx="20.2" cy="23.2" rx="4.2" ry="4.7"/><ellipse cx="33.8" cy="23.2" rx="4.2" ry="4.7"/></g>
+        </svg>
+        Gaming Shop
+      </a>
+      <div class="tools">
+        <a href="https://github.com/gamingshop-app/gs-publish">GitHub</a>
+        <select id="language" aria-label="Language">
+          <option value="zh-Hant">繁體中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <div class="top">
+    <div class="wide">
+      <h1>Gaming Shop SDK</h1>
+      <p lang="zh-Hant">加一行程式，瀏覽器遊戲就有排行榜、雲端存檔、每日挑戰和玩家共享內容，不用自己架伺服器。</p>
+      <p lang="en">One line of code gives your browser game leaderboards, cloud saves, daily challenges and shared content, without a server of your own.</p>
+      <p lang="ja">1行加えるだけで、ブラウザゲームにランキング、クラウドセーブ、デイリーチャレンジ、共有コンテンツを追加できます。サーバーは必要ありません。</p>
+    </div>
+  </div>
+
+  <div class="wide columns">
+    <nav aria-label="SDK">
+      <ul>
+        <li>
+          <a href="#start">
+            <span lang="zh-Hant">開始使用</span>
+            <span lang="en">Get started</span>
+            <span lang="ja">はじめに</span>
+          </a>
+        </li>
+        <li>
+          <a href="#test">
+            <span lang="zh-Hant">在自己的電腦上試</span>
+            <span lang="en">Try it on your computer</span>
+            <span lang="ja">手元で試す</span>
+          </a>
+        </li>
+        <li>
+          <a href="#results">
+            <span lang="zh-Hant">回傳結果</span>
+            <span lang="en">Results</span>
+            <span lang="ja">戻り値</span>
+          </a>
+        </li>
+        <li>
+          <a href="#leaderboard">
+            <span lang="zh-Hant">排行榜</span>
+            <span lang="en">Leaderboard</span>
+            <span lang="ja">ランキング</span>
+          </a>
+        </li>
+        <li>
+          <a href="#daily">
+            <span lang="zh-Hant">每日挑戰</span>
+            <span lang="en">Daily challenge</span>
+            <span lang="ja">デイリーチャレンジ</span>
+          </a>
+        </li>
+        <li>
+          <a href="#save">
+            <span lang="zh-Hant">雲端存檔</span>
+            <span lang="en">Cloud saves</span>
+            <span lang="ja">クラウドセーブ</span>
+          </a>
+        </li>
+        <li>
+          <a href="#shared">
+            <span lang="zh-Hant">玩家共享內容</span>
+            <span lang="en">Shared content</span>
+            <span lang="ja">プレイヤーの共有コンテンツ</span>
+          </a>
+        </li>
+        <li>
+          <a href="#language">
+            <span lang="zh-Hant">語言</span>
+            <span lang="en">Language</span>
+            <span lang="ja">言語</span>
+          </a>
+        </li>
+        <li>
+          <a href="#ads">
+            <span lang="zh-Hant">廣告</span>
+            <span lang="en">Ads</span>
+            <span lang="ja">広告</span>
+          </a>
+        </li>
+        <li>
+          <a href="#errors">
+            <span lang="zh-Hant">錯誤代碼</span>
+            <span lang="en">Error codes</span>
+            <span lang="ja">エラーコード</span>
+          </a>
+        </li>
+        <li>
+          <a href="#ai">
+            <span lang="zh-Hant">用 AI 工具</span>
+            <span lang="en">With an AI tool</span>
+            <span lang="ja">AIツールで使う</span>
+          </a>
+        </li>
+        <li>
+          <a href="#publish">
+            <span lang="zh-Hant">上架遊戲</span>
+            <span lang="en">Publish your game</span>
+            <span lang="ja">ゲームを公開する</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+    <main>
+    <section aria-labelledby="start">
+      <h2 id="start">
+        <span lang="zh-Hant">開始使用</span>
+        <span lang="en">Get started</span>
+        <span lang="ja">はじめに</span>
+      </h2>
+      <p lang="zh-Hant">在 <code>index.html</code> 的 <code>&lt;head&gt;</code> 裡、遊戲的程式之前，加上這一行。不用安裝，也不用申請金鑰。</p>
+      <p lang="en">Add this line to the <code>&lt;head&gt;</code> of <code>index.html</code>, before your game’s own code. Nothing to install, no key needed.</p>
+      <p lang="ja"><code>index.html</code> の <code>&lt;head&gt;</code> の中、ゲームのコードより前に、この1行を加えます。インストールもキーの申請も必要ありません。</p>
+      <pre><code class="html">&lt;script src="https://gamingshop.app/sdk/v1.js"&gt;&lt;/script&gt;</code></pre>
+      <p lang="zh-Hant">接著就能送出分數：</p>
+      <p lang="en">Now your game can send a score:</p>
+      <p lang="ja">これでスコアを送信できます。</p>
+      <pre><code class="js">async function gameOver(score) {
+  const result = await window.GamingShop?.leaderboard.submit({ name: "Shiba", score })
+  if (result?.ok) console.log(`Rank today: ${result.ranks.daily}`)
+  else console.log(result?.error, result?.message)
+}</code></pre>
+      <ul>
+        <li lang="zh-Hant">直接引用這個網址，不要下載一份放進遊戲。SDK 更新時，遊戲不用重新上架。</li>
+        <li lang="en">Link to this address and do not copy the file into your game. When the SDK is updated, you do not have to publish again.</li>
+        <li lang="ja">ファイルをコピーせず、このURLをそのまま読み込んでください。SDKが更新されても、ゲームを公開し直す必要はありません。</li>
+        <li lang="zh-Hant">寫成 <code>window.GamingShop?.</code>，SDK 載入失敗時遊戲也能照常玩。</li>
+        <li lang="en">Write <code>window.GamingShop?.</code>, so the game still works when the SDK cannot load.</li>
+        <li lang="ja"><code>window.GamingShop?.</code> と書けば、SDKを読み込めないときもゲームは動きます。</li>
+        <li lang="zh-Hant">用 TypeScript 的話，把 <a href="https://gamingshop.app/sdk/v1.d.ts">型別檔</a> 放進專案。</li>
+        <li lang="en">With TypeScript, put the <a href="https://gamingshop.app/sdk/v1.d.ts">type file</a> in your project.</li>
+        <li lang="ja">TypeScriptを使う場合は、<a href="https://gamingshop.app/sdk/v1.d.ts">型ファイル</a>をプロジェクトに入れてください。</li>
+      </ul>
+    </section>
+    <section aria-labelledby="test">
+      <h2 id="test">
+        <span lang="zh-Hant">在自己的電腦上試</span>
+        <span lang="en">Try it on your computer</span>
+        <span lang="ja">手元で試す</span>
+      </h2>
+      <p lang="zh-Hant">用本機伺服器打開遊戲（<code>localhost</code>），SDK 就會進入測試模式。在 Gaming Shop 上按「試玩」也一樣。</p>
+      <p lang="en">Open your game on a local server (<code>localhost</code>) and the SDK runs in test mode. A trial on Gaming Shop works the same way.</p>
+      <p lang="ja">ローカルサーバー（<code>localhost</code>）でゲームを開くと、SDKはテストモードで動きます。Gaming Shop での試遊も同じです。</p>
+      <ul>
+        <li lang="zh-Hant">資料只存在你的瀏覽器裡。</li>
+        <li lang="en">Data stays in your browser.</li>
+        <li lang="ja">データはブラウザの中だけに保存されます。</li>
+        <li lang="zh-Hant">排行榜裡有 24 位測試玩家，讓你看到很多人時的畫面。</li>
+        <li lang="en">24 test players fill the leaderboard, so you can see it with a crowd.</li>
+        <li lang="ja">ランキングには24人のテストプレイヤーが入り、人が多いときの表示を確認できます。</li>
+        <li lang="zh-Hant">遊戲公開後自動換成真實資料，玩家看不到測試玩家。</li>
+        <li lang="en">Once the game is public it uses real data, and players never see the test players.</li>
+        <li lang="ja">ゲームを公開すると本物のデータに切り替わり、テストプレイヤーは表示されません。</li>
+      </ul>
+    </section>
+    <section aria-labelledby="results">
+      <h2 id="results">
+        <span lang="zh-Hant">回傳結果</span>
+        <span lang="en">Results</span>
+        <span lang="ja">戻り値</span>
+      </h2>
+      <p lang="zh-Hant"><code>leaderboard</code>、<code>daily</code>、<code>save</code> 和 <code>shared</code> 的函式都是非同步的，而且不會拋出錯誤。先看 <code>ok</code>，再用 <code>error</code> 判斷原因。</p>
+      <p lang="en">The <code>leaderboard</code>, <code>daily</code>, <code>save</code> and <code>shared</code> calls are asynchronous and never throw. Check <code>ok</code> first, then compare <code>error</code>.</p>
+      <p lang="ja"><code>leaderboard</code>、<code>daily</code>、<code>save</code>、<code>shared</code> の関数は非同期で、例外を投げません。まず <code>ok</code> を確認し、<code>error</code> で原因を判断します。</p>
+      <pre><code class="txt">{ ok: true, ... }               // It worked
+{ ok: false, error, message }   // It did not</code></pre>
+      <p lang="zh-Hant"><code>error</code> 是固定的<a href="#errors">錯誤代碼</a>。<code>message</code> 是給玩家看的文字，會跟著網站語言變，直接顯示就好。廣告和語言的函式沒有 <code>ok</code>，直接回傳結果。</p>
+      <p lang="en"><code>error</code> is a fixed <a href="#errors">error code</a>. <code>message</code> is written for the player in the language of the site, so just show it. The ad and language calls have no <code>ok</code> and return their result directly.</p>
+      <p lang="ja"><code>error</code> は固定の<a href="#errors">エラーコード</a>です。<code>message</code> はサイトの言語に合わせたプレイヤー向けの文章なので、そのまま表示できます。広告と言語の関数には <code>ok</code> がなく、結果を直接返します。</p>
+    </section>
+    <section aria-labelledby="leaderboard">
+      <h2 id="leaderboard">
+        <span lang="zh-Hant">排行榜</span>
+        <span lang="en">Leaderboard</span>
+        <span lang="ja">ランキング</span>
+      </h2>
+      <p lang="zh-Hant">有日榜、週榜和總榜，每位玩家在每個榜只留最佳成績。日榜在台灣時間每天 00:00 重新開始，週榜在週一 00:00。</p>
+      <p lang="en">There is a board for today, this week and all time, and each keeps only a player’s best score. Days start at midnight in Taiwan (UTC+8), weeks on Monday.</p>
+      <p lang="ja">今日、今週、全期間のランキングがあり、それぞれプレイヤーの最高記録だけが残ります。日間は台湾時間（UTC+8）の毎日0時、週間は月曜0時に切り替わります。</p>
+      <pre><code class="js">async function showBoard(list) {
+  const result = await window.GamingShop?.leaderboard.list({ period: "daily" })
+  if (!result?.ok) return
+  list.replaceChildren(
+    ...result.entries.map((entry) =&gt; {
+      const row = document.createElement("li")
+      // Strangers write the names: textContent, never innerHTML
+      row.textContent = `${entry.rank}. ${entry.name} ${entry.score}`
+      return row
+    }),
+  )
+}</code></pre>
+      <dl>
+        <div>
+          <dt><code>leaderboard.submit({ name, score, board?, order?, metadata? })</code></dt>
+          <dd lang="zh-Hant">送出分數。回傳 <code>entry</code>、<code>bestUpdated</code> 和 <code>ranks</code>（<code>daily</code>、<code>weekly</code>、<code>all</code>）。</dd>
+          <dd lang="en">Sends a score. Returns <code>entry</code>, <code>bestUpdated</code> and <code>ranks</code> (<code>daily</code>, <code>weekly</code>, <code>all</code>).</dd>
+          <dd lang="ja">スコアを送信します。<code>entry</code>、<code>bestUpdated</code>、<code>ranks</code>（<code>daily</code>、<code>weekly</code>、<code>all</code>）を返します。</dd>
+        </div>
+        <div>
+          <dt><code>leaderboard.list({ period?, board?, order?, limit? })</code></dt>
+          <dd lang="zh-Hant">讀取排行榜。回傳 <code>entries</code>、玩家自己的 <code>me</code>、<code>total</code> 和 <code>resetAt</code>。</dd>
+          <dd lang="en">Reads a board. Returns <code>entries</code>, the player’s own <code>me</code>, <code>total</code> and <code>resetAt</code>.</dd>
+          <dd lang="ja">ランキングを取得します。<code>entries</code>、自分の順位 <code>me</code>、<code>total</code>、<code>resetAt</code> を返します。</dd>
+        </div>
+      </dl>
+      <h3>
+        <span lang="zh-Hant">參數</span>
+        <span lang="en">Parameters</span>
+        <span lang="ja">パラメーター</span>
+      </h3>
+      <dl>
+        <div>
+          <dt><code>name</code></dt>
+          <dd lang="zh-Hant">暱稱，1 到 30 個字，不能有連結。</dd>
+          <dd lang="en">Nickname, 1 to 30 characters, no links.</dd>
+          <dd lang="ja">ニックネーム。1〜30文字、リンクは不可。</dd>
+        </div>
+        <div>
+          <dt><code>score</code></dt>
+          <dd lang="zh-Hant">分數，-1e12 到 1e12 的數字。</dd>
+          <dd lang="en">A number from -1e12 to 1e12.</dd>
+          <dd lang="ja">スコア。-1e12〜1e12の数値。</dd>
+        </div>
+        <div>
+          <dt><code>board</code></dt>
+          <dd lang="zh-Hant">不同關卡或模式用不同的榜，例如 <code>"level-3"</code>。預設 <code>"default"</code>。</dd>
+          <dd lang="en">A board for each level or mode, such as <code>"level-3"</code>. <code>"default"</code> if left out.</dd>
+          <dd lang="ja">ステージやモードごとのランキング名。例：<code>"level-3"</code>。省略時は <code>"default"</code>。</dd>
+        </div>
+        <div>
+          <dt><code>order</code></dt>
+          <dd lang="zh-Hant"><code>"desc"</code>（預設）越高越好；<code>"asc"</code> 越低越好，例如比時間。<code>submit</code> 和 <code>list</code> 要一樣。</dd>
+          <dd lang="en"><code>"desc"</code> (default): more is better. <code>"asc"</code>: less is better, such as a time. Use the same in <code>submit</code> and <code>list</code>.</dd>
+          <dd lang="ja"><code>"desc"</code>（省略時）は高いほど上位、<code>"asc"</code> はタイムのように低いほど上位。<code>submit</code> と <code>list</code> で同じ値にします。</dd>
+        </div>
+        <div>
+          <dt><code>metadata</code></dt>
+          <dd lang="zh-Hant">跟著名次顯示的小資料，例如用了哪個角色。最多 512 bytes。</dd>
+          <dd lang="en">Small data to show next to the rank, such as the character used. Up to 512 bytes.</dd>
+          <dd lang="ja">使ったキャラクターなど、順位と一緒に表示する小さなデータ。512バイトまで。</dd>
+        </div>
+        <div>
+          <dt><code>period</code></dt>
+          <dd lang="zh-Hant"><code>"daily"</code>（預設）、<code>"weekly"</code> 或 <code>"all"</code>。</dd>
+          <dd lang="en"><code>"daily"</code> (default), <code>"weekly"</code> or <code>"all"</code>.</dd>
+          <dd lang="ja"><code>"daily"</code>（省略時）、<code>"weekly"</code>、<code>"all"</code>。</dd>
+        </div>
+        <div>
+          <dt><code>limit</code></dt>
+          <dd lang="zh-Hant">讀取幾名，1 到 100，預設 20。</dd>
+          <dd lang="en">How many entries, 1 to 100. 20 if left out.</dd>
+          <dd lang="ja">取得する件数。1〜100、省略時は20。</dd>
+        </div>
+      </dl>
+      <p lang="zh-Hant">一局結束才送一次分數。每位玩家每分鐘最多 15 次。</p>
+      <p lang="en">Send one score at the end of a round. Up to 15 a minute for each player.</p>
+      <p lang="ja">スコアは1プレイの終わりに1回だけ送ります。プレイヤーごとに1分15回までです。</p>
+    </section>
+    <section aria-labelledby="daily">
+      <h2 id="daily">
+        <span lang="zh-Hant">每日挑戰</span>
+        <span lang="en">Daily challenge</span>
+        <span lang="ja">デイリーチャレンジ</span>
+      </h2>
+      <p lang="zh-Hant">同一天，每位玩家拿到同一個數字。用它產生關卡，大家就會玩到同一關。台灣時間 00:00 換新的數字。</p>
+      <p lang="en">Everyone gets the same number on the same day. Build the level from it and everyone plays the same one. It changes at midnight in Taiwan (UTC+8).</p>
+      <p lang="ja">同じ日なら、全員に同じ数字が返ります。それを使ってステージを作れば、みんなが同じステージで遊べます。台湾時間（UTC+8）の0時に変わります。</p>
+      <pre><code class="js">async function todaysLevel(levels) {
+  const today = await window.GamingShop?.daily.getSeed()
+  return today?.ok ? levels[today.seed % levels.length] : levels[0]
+}</code></pre>
+      <dl>
+        <div>
+          <dt><code>daily.getSeed({ key? })</code></dt>
+          <dd lang="zh-Hant">回傳 <code>seed</code>（0 到 2³² − 1 的整數）、<code>hex</code>、<code>date</code> 和 <code>resetAt</code>。一天要好幾個數字時，用不同的 <code>key</code>。</dd>
+          <dd lang="en">Returns <code>seed</code> (a whole number from 0 to 2³² − 1), <code>hex</code>, <code>date</code> and <code>resetAt</code>. Use a different <code>key</code> for each number you need in a day.</dd>
+          <dd lang="ja"><code>seed</code>（0〜2³² − 1の整数）、<code>hex</code>、<code>date</code>、<code>resetAt</code> を返します。1日に複数の数字が必要なときは <code>key</code> を変えます。</dd>
+        </div>
+      </dl>
+    </section>
+    <section aria-labelledby="save">
+      <h2 id="save">
+        <span lang="zh-Hant">雲端存檔</span>
+        <span lang="en">Cloud saves</span>
+        <span lang="ja">クラウドセーブ</span>
+      </h2>
+      <p lang="zh-Hant">玩家不用登入就能存檔。登入後存過一次，換裝置登入就能接續；沒登入的玩家可以用繼承碼，把存檔複製到另一台裝置。</p>
+      <p lang="en">Players can save without logging in. After a save while logged in, they can go on from any device they log in on. Without an account, a transfer code copies the saves to another device.</p>
+      <p lang="ja">プレイヤーはログインなしでセーブできます。ログイン中に一度セーブすれば、別の端末でもログインして続きから遊べます。ログインしない場合は、引き継ぎコードで別の端末にコピーできます。</p>
+      <pre><code class="js">async function loadProgress() {
+  const result = await window.GamingShop?.save.get()
+  // A failure is not "no save": do not overwrite the cloud now
+  if (!result?.ok) return { canSave: false, data: null }
+  return { canSave: true, data: result.data } // data is null without a save
+}
+
+async function saveProgress(progress) {
+  const result = await window.GamingShop?.save.set({ data: progress })
+  return result?.ok ?? false
+}</code></pre>
+      <p lang="zh-Hant">這是最短的寫法。要同時保留本機進度，或處理兩台裝置的進度不同時，請用<a href="https://github.com/gamingshop-app/gs-publish/blob/main/skills/gs-sdk/SKILL.md#雲端存檔">完整範例</a>。</p>
+      <p lang="en">This is the shortest version. To also keep progress on the device, or to handle two devices with different progress, use the <a href="https://github.com/gamingshop-app/gs-publish/blob/main/skills/gs-sdk/SKILL.md#雲端存檔">full example</a> (in Chinese).</p>
+      <p lang="ja">これは最も短い書き方です。端末にも進行状況を残す場合や、2台の端末で進行状況が違う場合は、<a href="https://github.com/gamingshop-app/gs-publish/blob/main/skills/gs-sdk/SKILL.md#雲端存檔">詳しい例</a>（中国語）を使ってください。</p>
+      <dl>
+        <div>
+          <dt><code>save.get({ slot? })</code></dt>
+          <dd lang="zh-Hant">讀取存檔。還沒有存檔時，<code>data</code> 是 <code>null</code>。</dd>
+          <dd lang="en">Reads a save. <code>data</code> is <code>null</code> when there is none yet.</dd>
+          <dd lang="ja">セーブを読み込みます。まだない場合、<code>data</code> は <code>null</code> です。</dd>
+        </div>
+        <div>
+          <dt><code>save.set({ data, slot? })</code></dt>
+          <dd lang="zh-Hant">寫入存檔。每款遊戲最多 10 個欄位，每個 64 KB。</dd>
+          <dd lang="en">Writes a save. Up to 10 slots of 64 KB each in a game.</dd>
+          <dd lang="ja">セーブを書き込みます。1つのゲームにつき10スロット、各64 KBまで。</dd>
+        </div>
+        <div>
+          <dt><code>save.remove({ slot? })</code></dt>
+          <dd lang="zh-Hant">刪除存檔，回傳 <code>deleted</code>。</dd>
+          <dd lang="en">Deletes a save and returns <code>deleted</code>.</dd>
+          <dd lang="ja">セーブを削除し、<code>deleted</code> を返します。</dd>
+        </div>
+        <div>
+          <dt><code>save.createTransferCode()</code></dt>
+          <dd lang="zh-Hant">產生繼承碼，回傳 <code>code</code> 和 <code>expiresAt</code>。15 分鐘內有效，只能用一次。</dd>
+          <dd lang="en">Makes a transfer code. Returns <code>code</code> and <code>expiresAt</code>. It works once, for 15 minutes.</dd>
+          <dd lang="ja">引き継ぎコードを作り、<code>code</code> と <code>expiresAt</code> を返します。15分間有効で、使えるのは1回だけです。</dd>
+        </div>
+        <div>
+          <dt><code>save.redeemTransferCode({ code })</code></dt>
+          <dd lang="zh-Hant">把存檔複製到這台裝置，同名的欄位會被蓋掉。先問過玩家，完成後再呼叫 <code>save.get()</code>。</dd>
+          <dd lang="en">Copies the saves to this device and overwrites slots with the same name. Ask the player first, and call <code>save.get()</code> afterwards.</dd>
+          <dd lang="ja">この端末にセーブをコピーします。同じ名前のスロットは上書きされます。先にプレイヤーに確認し、終わったら <code>save.get()</code> を呼びます。</dd>
+        </div>
+      </dl>
+      <p lang="zh-Hant">在過關、購買這類時候存檔，不要每秒存。</p>
+      <p lang="en">Save at breaks, such as the end of a level, and not every second.</p>
+      <p lang="ja">毎秒ではなく、ステージクリアや購入などの区切りでセーブしてください。</p>
+    </section>
+    <section aria-labelledby="shared">
+      <h2 id="shared">
+        <span lang="zh-Hant">玩家共享內容</span>
+        <span lang="en">Shared content</span>
+        <span lang="ja">プレイヤーの共有コンテンツ</span>
+      </h2>
+      <p lang="zh-Hant">玩家分享自己的關卡、佈置或殘影，再隨機抽到其他人的。</p>
+      <p lang="en">Players share their own levels, designs or ghosts, and get those of others at random.</p>
+      <p lang="ja">プレイヤーが作ったステージ、飾りつけ、ゴーストなどを共有し、ほかの人のものをランダムに受け取れます。</p>
+      <pre><code class="js">async function shareLevel(name, level) {
+  return window.GamingShop?.shared.publish({ pool: "levels", name, payload: level })
+}
+
+async function findLevel(isPlayable) {
+  const result = await window.GamingShop?.shared.sample({ pool: "levels", count: 10 })
+  if (!result?.ok) return null
+  // Anyone can upload: check it before you play it
+  return result.items.find((item) =&gt; isPlayable(item.payload)) ?? null
+}</code></pre>
+      <dl>
+        <div>
+          <dt><code>shared.publish({ payload, name?, pool? })</code></dt>
+          <dd lang="zh-Hant">分享一份資料，最多 16 KB，回傳 <code>item</code>。</dd>
+          <dd lang="en">Shares one item of up to 16 KB and returns <code>item</code>.</dd>
+          <dd lang="ja">16 KBまでのデータを1件共有し、<code>item</code> を返します。</dd>
+        </div>
+        <div>
+          <dt><code>shared.sample({ pool?, count?, mode?, excludeSelf? })</code></dt>
+          <dd lang="zh-Hant">抽出其他玩家的內容，回傳 <code>items</code>。<code>count</code> 是 1 到 20，預設 5；<code>mode</code> 是 <code>"random"</code>（預設）或 <code>"latest"</code>；<code>excludeSelf</code> 預設 <code>true</code>。</dd>
+          <dd lang="en">Gets items of other players as <code>items</code>. <code>count</code>: 1 to 20, 5 if left out. <code>mode</code>: <code>"random"</code> (default) or <code>"latest"</code>. <code>excludeSelf</code>: <code>true</code> if left out.</dd>
+          <dd lang="ja">ほかのプレイヤーのコンテンツを <code>items</code> で返します。<code>count</code> は1〜20（省略時5）、<code>mode</code> は <code>"random"</code>（省略時）か <code>"latest"</code>、<code>excludeSelf</code> は省略時 <code>true</code> です。</dd>
+        </div>
+        <div>
+          <dt><code>shared.remove({ id })</code></dt>
+          <dd lang="zh-Hant">刪除玩家自己的內容。遊戲作者登入後可以刪除任何一筆。</dd>
+          <dd lang="en">Removes the player’s own item. The game’s creator can remove any while logged in.</dd>
+          <dd lang="ja">自分のコンテンツを削除します。ゲームの作者はログイン中ならどれでも削除できます。</dd>
+        </div>
+      </dl>
+      <p lang="zh-Hant">每個 <code>pool</code> 裡，每位玩家留最新 3 筆，全部最多留 1,000 筆。剛上架時還沒有人分享，先準備幾份自己的內容。</p>
+      <p lang="en">Each <code>pool</code> keeps the 3 newest items of a player and the 1,000 newest of all. Nobody has shared anything on the first day, so bring a few of your own.</p>
+      <p lang="ja">各 <code>pool</code> には、プレイヤーごとに最新3件、全体で最新1,000件が残ります。公開直後はまだ共有がないので、自分のコンテンツをいくつか用意しておきましょう。</p>
+    </section>
+    <section aria-labelledby="language">
+      <h2 id="language">
+        <span lang="zh-Hant">語言</span>
+        <span lang="en">Language</span>
+        <span lang="ja">言語</span>
+      </h2>
+      <p lang="zh-Hant">跟著玩家在 Gaming Shop 選的語言顯示。值是 <code>"zh-Hant"</code>、<code>"en"</code> 或 <code>"ja"</code>。</p>
+      <p lang="en">Follow the language the player chose on Gaming Shop: <code>"zh-Hant"</code>, <code>"en"</code> or <code>"ja"</code>.</p>
+      <p lang="ja">プレイヤーが Gaming Shop で選んだ言語に合わせて表示します。値は <code>"zh-Hant"</code>、<code>"en"</code>、<code>"ja"</code> です。</p>
+      <pre><code class="js">async function followSiteLanguage(applyLanguage) {
+  const context = await window.GamingShop?.getContext()
+  if (context) applyLanguage(context.language)
+  window.GamingShop?.onLanguageChange(applyLanguage)
+}</code></pre>
+      <dl>
+        <div>
+          <dt><code>getContext()</code></dt>
+          <dd lang="zh-Hant">等 SDK 準備好，回傳 <code>language</code>、<code>mode</code>（<code>"live"</code>、<code>"test"</code>、<code>"off"</code>）和 <code>ads</code>。</dd>
+          <dd lang="en">Waits until the SDK is ready. Returns <code>language</code>, <code>mode</code> (<code>"live"</code>, <code>"test"</code>, <code>"off"</code>) and <code>ads</code>.</dd>
+          <dd lang="ja">SDKの準備を待ち、<code>language</code>、<code>mode</code>（<code>"live"</code>、<code>"test"</code>、<code>"off"</code>）、<code>ads</code> を返します。</dd>
+        </div>
+        <div>
+          <dt><code>getLanguage()</code></dt>
+          <dd lang="zh-Hant">馬上回傳目前的語言。</dd>
+          <dd lang="en">Returns the current language at once.</dd>
+          <dd lang="ja">現在の言語をすぐに返します。</dd>
+        </div>
+        <div>
+          <dt><code>onLanguageChange(listener)</code></dt>
+          <dd lang="zh-Hant">玩家切換語言時呼叫你的函式。回傳的函式用來停止。</dd>
+          <dd lang="en">Calls you when the player switches language. Returns a function that stops it.</dd>
+          <dd lang="ja">プレイヤーが言語を切り替えると呼び出されます。戻り値の関数で解除できます。</dd>
+        </div>
+      </dl>
+    </section>
+    <section aria-labelledby="ads">
+      <h2 id="ads">
+        <span lang="zh-Hant">廣告</span>
+        <span lang="en">Ads</span>
+        <span lang="ja">広告</span>
+      </h2>
+      <div class="note">
+      <p lang="zh-Hant">廣告還沒開始播放。現在接好，開始後不用再改遊戲：公開頁面上 <code>showAd()</code> 會馬上結束，<code>hasRewardedAd()</code> 是 <code>false</code>。測試模式會顯示測試廣告。</p>
+      <p lang="en">Ads are not running yet. Add the calls now and your game is ready: on the public page <code>showAd()</code> ends at once and <code>hasRewardedAd()</code> is <code>false</code>. Test mode shows a test ad.</p>
+      <p lang="ja">広告はまだ始まっていません。今のうちに組み込んでおけば、開始後にゲームを直す必要はありません。公開ページでは <code>showAd()</code> はすぐに終わり、<code>hasRewardedAd()</code> は <code>false</code> です。テストモードではテスト広告が表示されます。</p>
+      </div>
+      <pre><code class="js">// Between two levels
+async function onLevelDone(game) {
+  game.pause() // Stop the sound too
+  await window.GamingShop?.showAd()
+  game.resume()
+  game.nextLevel()
+}
+
+// The player pressed "Watch an ad to go on"
+async function onReviveClick(game) {
+  game.pause()
+  const watched = await window.GamingShop?.showRewardedAd()
+  game.resume()
+  if (watched) game.revive()
+}</code></pre>
+      <dl>
+        <div>
+          <dt><code>showAd()</code></dt>
+          <dd lang="zh-Hant">在過關這類停頓時呼叫。廣告結束，或沒有廣告時，遊戲就繼續。</dd>
+          <dd lang="en">For a break, such as the end of a level. The game goes on when the ad ends or there is none.</dd>
+          <dd lang="ja">ステージクリアなどの区切りで呼びます。広告が終わるか、広告がなければゲームを続けます。</dd>
+        </div>
+        <div>
+          <dt><code>hasRewardedAd()</code></dt>
+          <dd lang="zh-Hant">現在有沒有獎勵廣告。是 <code>true</code> 才顯示「看廣告」按鈕。</dd>
+          <dd lang="en">Whether there is a rewarded ad right now. Show the button only when it is <code>true</code>.</dd>
+          <dd lang="ja">今リワード広告があるかどうか。<code>true</code> のときだけボタンを表示します。</dd>
+        </div>
+        <div>
+          <dt><code>showRewardedAd()</code></dt>
+          <dd lang="zh-Hant">玩家自己按下按鈕才呼叫。看完是 <code>true</code>，中途離開是 <code>false</code>。</dd>
+          <dd lang="en">Call it only when the player pressed the button. <code>true</code> when watched to the end, <code>false</code> when not.</dd>
+          <dd lang="ja">プレイヤーがボタンを押したときだけ呼びます。最後まで見ると <code>true</code>、途中でやめると <code>false</code> です。</dd>
+        </div>
+      </dl>
+      <ul>
+        <li lang="zh-Hant">遊戲裡只能用這個 SDK 播廣告，不能加其他廣告商的程式碼。</li>
+        <li lang="en">Ads in games may only come from this SDK, not from the code of other ad networks.</li>
+        <li lang="ja">ゲーム内の広告に使えるのはこのSDKだけです。ほかの広告ネットワークのコードは入れられません。</li>
+        <li lang="zh-Hant">玩到一半不能放廣告，也不能要求玩家點廣告。</li>
+        <li lang="en">No ads in the middle of play, and never ask players to click an ad.</li>
+        <li lang="ja">プレイの途中に広告を出したり、広告のクリックを求めたりしないでください。</li>
+        <li lang="zh-Hant">獎勵只能在這款遊戲裡用，不能是錢或可以轉讓的東西。</li>
+        <li lang="en">Rewards may only be used in the same game, and cannot be money or anything that can be passed on.</li>
+        <li lang="ja">報酬はそのゲームの中だけで使えるものにし、お金や譲渡できるものにはしないでください。</li>
+      </ul>
+    </section>
+    <section aria-labelledby="errors">
+      <h2 id="errors">
+        <span lang="zh-Hant">錯誤代碼</span>
+        <span lang="en">Error codes</span>
+        <span lang="ja">エラーコード</span>
+      </h2>
+      <p lang="zh-Hant">代碼在測試模式和公開頁面都一樣，也不隨語言改變。</p>
+      <p lang="en">The codes are the same in test mode and on the public page, in every language.</p>
+      <p lang="ja">コードはテストモードでも公開ページでも同じで、言語によって変わりません。</p>
+      <h3>
+        <span lang="zh-Hant">給玩家看 <code>message</code></span>
+        <span lang="en">Show <code>message</code> to the player</span>
+        <span lang="ja"><code>message</code> をプレイヤーに表示する</span>
+      </h3>
+      <dl>
+        <div>
+          <dt><code>invalid_nickname</code></dt>
+          <dd lang="zh-Hant">暱稱是空的，或超過 30 個字。</dd>
+          <dd lang="en">The nickname is empty or longer than 30 characters.</dd>
+          <dd lang="ja">ニックネームが空か、30文字を超えています。</dd>
+        </div>
+        <div>
+          <dt><code>nickname_with_link</code></dt>
+          <dd lang="zh-Hant">暱稱裡有連結。</dd>
+          <dd lang="en">The nickname has a link in it.</dd>
+          <dd lang="ja">ニックネームにリンクが含まれています。</dd>
+        </div>
+        <div>
+          <dt><code>rate_limited</code></dt>
+          <dd lang="zh-Hant">次數太多，過幾分鐘再試。</dd>
+          <dd lang="en">Too many calls. Try again in a few minutes.</dd>
+          <dd lang="ja">回数が多すぎます。数分後にもう一度試してください。</dd>
+        </div>
+        <div>
+          <dt><code>invalid_code</code></dt>
+          <dd lang="zh-Hant">繼承碼錯誤、用過了或過期。</dd>
+          <dd lang="en">The transfer code is wrong, used or expired.</dd>
+          <dd lang="ja">引き継ぎコードが間違っているか、使用済みか、期限切れです。</dd>
+        </div>
+        <div>
+          <dt><code>self_transfer</code></dt>
+          <dd lang="zh-Hant">繼承碼是同一位玩家產生的。</dd>
+          <dd lang="en">The transfer code was made by this same player.</dd>
+          <dd lang="ja">同じプレイヤーが作った引き継ぎコードです。</dd>
+        </div>
+        <div>
+          <dt><code>save_not_found</code></dt>
+          <dd lang="zh-Hant">還沒有存檔，不能產生繼承碼。</dd>
+          <dd lang="en">There is no save yet to make a transfer code for.</dd>
+          <dd lang="ja">セーブがまだないため、引き継ぎコードを作れません。</dd>
+        </div>
+      </dl>
+      <h3>
+        <span lang="zh-Hant">修改遊戲的程式</span>
+        <span lang="en">Fix the call in your game</span>
+        <span lang="ja">ゲームのコードを直す</span>
+      </h3>
+      <dl>
+        <div>
+          <dt><code>invalid_key</code></dt>
+          <dd lang="zh-Hant"><code>board</code>、<code>key</code>、<code>slot</code> 或 <code>pool</code> 只能用 1 到 32 個 <code>a-z</code>、<code>0-9</code>、<code>-</code>、<code>_</code>，開頭不能是 <code>-</code> 或 <code>_</code>。</dd>
+          <dd lang="en"><code>board</code>, <code>key</code>, <code>slot</code> and <code>pool</code> take 1 to 32 of <code>a-z</code>, <code>0-9</code>, <code>-</code> and <code>_</code>, and cannot start with <code>-</code> or <code>_</code>.</dd>
+          <dd lang="ja"><code>board</code>、<code>key</code>、<code>slot</code>、<code>pool</code> に使えるのは <code>a-z</code>、<code>0-9</code>、<code>-</code>、<code>_</code> の1〜32文字で、先頭に <code>-</code> と <code>_</code> は使えません。</dd>
+        </div>
+        <div>
+          <dt><code>invalid_score</code></dt>
+          <dd lang="zh-Hant">分數不是 -1e12 到 1e12 的數字。</dd>
+          <dd lang="en">The score is not a number from -1e12 to 1e12.</dd>
+          <dd lang="ja">スコアが-1e12〜1e12の数値ではありません。</dd>
+        </div>
+        <div>
+          <dt><code>invalid_order</code></dt>
+          <dd lang="zh-Hant"><code>order</code> 不對。</dd>
+          <dd lang="en">Wrong <code>order</code>.</dd>
+          <dd lang="ja"><code>order</code> が正しくありません。</dd>
+        </div>
+        <div>
+          <dt><code>invalid_period</code></dt>
+          <dd lang="zh-Hant"><code>period</code> 不對。</dd>
+          <dd lang="en">Wrong <code>period</code>.</dd>
+          <dd lang="ja"><code>period</code> が正しくありません。</dd>
+        </div>
+        <div>
+          <dt><code>invalid_limit</code></dt>
+          <dd lang="zh-Hant"><code>limit</code> 不對。</dd>
+          <dd lang="en">Wrong <code>limit</code>.</dd>
+          <dd lang="ja"><code>limit</code> が正しくありません。</dd>
+        </div>
+        <div>
+          <dt><code>invalid_query</code></dt>
+          <dd lang="zh-Hant"><code>count</code>、<code>mode</code> 或 <code>excludeSelf</code> 不對。</dd>
+          <dd lang="en">Wrong <code>count</code>, <code>mode</code> or <code>excludeSelf</code>.</dd>
+          <dd lang="ja"><code>count</code>、<code>mode</code>、<code>excludeSelf</code> のどれかが正しくありません。</dd>
+        </div>
+        <div>
+          <dt><code>invalid_payload</code></dt>
+          <dd lang="zh-Hant">資料不是單純的物件、層數太多，或含有 <code>NaN</code>、<code>Infinity</code>。</dd>
+          <dd lang="en">The data is not a plain object, is nested too deeply, or has <code>NaN</code> or <code>Infinity</code> in it.</dd>
+          <dd lang="ja">データが単純なオブジェクトでないか、階層が深すぎるか、<code>NaN</code> や <code>Infinity</code> を含んでいます。</dd>
+        </div>
+        <div>
+          <dt><code>payload_too_large</code></dt>
+          <dd lang="zh-Hant">資料太大。</dd>
+          <dd lang="en">The data is too large.</dd>
+          <dd lang="ja">データが大きすぎます。</dd>
+        </div>
+        <div>
+          <dt><code>slots_full</code></dt>
+          <dd lang="zh-Hant">這位玩家在這款遊戲已經有 10 個存檔欄位。</dd>
+          <dd lang="en">The player already has 10 save slots in this game.</dd>
+          <dd lang="ja">このゲームのセーブスロットをすでに10個使っています。</dd>
+        </div>
+        <div>
+          <dt><code>not_found</code></dt>
+          <dd lang="zh-Hant">找不到這筆資料。</dd>
+          <dd lang="en">There is no such item.</dd>
+          <dd lang="ja">データが見つかりません。</dd>
+        </div>
+        <div>
+          <dt><code>forbidden</code></dt>
+          <dd lang="zh-Hant">這筆內容不是這位玩家的。</dd>
+          <dd lang="en">The item is not this player’s own.</dd>
+          <dd lang="ja">このプレイヤーのコンテンツではありません。</dd>
+        </div>
+        <div>
+          <dt><code>invalid_request</code></dt>
+          <dd lang="zh-Hant">呼叫的內容不對。</dd>
+          <dd lang="en">The call is not valid.</dd>
+          <dd lang="ja">呼び出しの内容が正しくありません。</dd>
+        </div>
+        <div>
+          <dt><code>unknown_method</code></dt>
+          <dd lang="zh-Hant">沒有這個函式。</dd>
+          <dd lang="en">There is no such call.</dd>
+          <dd lang="ja">その関数はありません。</dd>
+        </div>
+      </dl>
+      <h3>
+        <span lang="zh-Hant">先不用這項功能，讓遊戲繼續</span>
+        <span lang="en">Go on without it for now</span>
+        <span lang="ja">その機能なしでゲームを続ける</span>
+      </h3>
+      <dl>
+        <div>
+          <dt><code>unavailable</code></dt>
+          <dd lang="zh-Hant">遊戲放在其他網站，或連不上 Gaming Shop 的頁面。</dd>
+          <dd lang="en">The game runs on another website, or could not reach the Gaming Shop page around it.</dd>
+          <dd lang="ja">ゲームが別のサイトで動いているか、Gaming Shop のページとつながりません。</dd>
+        </div>
+        <div>
+          <dt><code>game_not_public</code></dt>
+          <dd lang="zh-Hant">遊戲還沒公開。</dd>
+          <dd lang="en">The game is not public.</dd>
+          <dd lang="ja">ゲームが公開されていません。</dd>
+        </div>
+        <div>
+          <dt><code>player_required</code></dt>
+          <dd lang="zh-Hant">認不出這位玩家。</dd>
+          <dd lang="en">The player could not be recognised.</dd>
+          <dd lang="ja">プレイヤーを確認できません。</dd>
+        </div>
+        <div>
+          <dt><code>timeout</code></dt>
+          <dd lang="zh-Hant">太久沒有回應。</dd>
+          <dd lang="en">No answer in time.</dd>
+          <dd lang="ja">時間内に応答がありませんでした。</dd>
+        </div>
+        <div>
+          <dt><code>network_error</code></dt>
+          <dd lang="zh-Hant">網路有問題。</dd>
+          <dd lang="en">The connection failed.</dd>
+          <dd lang="ja">ネットワークの問題です。</dd>
+        </div>
+        <div>
+          <dt><code>server_error</code></dt>
+          <dd lang="zh-Hant">伺服器有問題。</dd>
+          <dd lang="en">The server has a problem.</dd>
+          <dd lang="ja">サーバーの問題です。</dd>
+        </div>
+        <div>
+          <dt><code>invalid_response</code></dt>
+          <dd lang="zh-Hant">收到的回應不對。</dd>
+          <dd lang="en">The answer was not valid.</dd>
+          <dd lang="ja">応答が正しくありません。</dd>
+        </div>
+        <div>
+          <dt><code>internal_error</code></dt>
+          <dd lang="zh-Hant">SDK 內部有問題。</dd>
+          <dd lang="en">Something went wrong inside the SDK.</dd>
+          <dd lang="ja">SDK内部の問題です。</dd>
+        </div>
+      </dl>
+    </section>
+    <section aria-labelledby="ai">
+      <h2 id="ai">
+        <span lang="zh-Hant">用 AI 工具</span>
+        <span lang="en">With an AI tool</span>
+        <span lang="ja">AIツールで使う</span>
+      </h2>
+      <p lang="zh-Hant">在遊戲資料夾裡安裝 skill，再打開你的 AI 工具，直接說「幫我加排行榜」。需要 Node.js 22.20 以上。</p>
+      <p lang="en">Install the skills in your game’s folder, open your AI tool there and say “add a leaderboard”. Requires Node.js 22.20 or newer.</p>
+      <p lang="ja">ゲームのフォルダーに skill をインストールし、AIツールを開いて「ランキングを追加して」と伝えます。Node.js 22.20以降が必要です。</p>
+      <pre><code class="txt">npx skills add gamingshop-app/gs-publish</code></pre>
+    </section>
+    <section aria-labelledby="publish">
+      <h2 id="publish">
+        <span lang="zh-Hant">上架遊戲</span>
+        <span lang="en">Publish your game</span>
+        <span lang="ja">ゲームを公開する</span>
+      </h2>
+      <p lang="zh-Hant">遊戲做好了，就到 <a href="https://gamingshop.app/publish">Gaming Shop 上架</a>。上架前請看<a href="https://gamingshop.app/rules">上架規則</a>。</p>
+      <p lang="en">When your game is ready, <a href="https://gamingshop.app/publish">publish it on Gaming Shop</a>. Please read the <a href="https://gamingshop.app/rules">rules</a> first.</p>
+      <p lang="ja">ゲームができたら、<a href="https://gamingshop.app/publish">Gaming Shop で公開</a>しましょう。先に<a href="https://gamingshop.app/rules">ルール</a>をお読みください。</p>
+    </section>
+    </main>
+  </div>
+
+  <footer>
+    <div class="wide">
+      <a href="https://gamingshop.app/">Gaming Shop</a>
+      <a href="https://github.com/gamingshop-app/gs-publish">GitHub</a>
+      <a href="https://gamingshop.app/sdk/v1.d.ts">TypeScript</a>
+    </div>
+  </footer>
+
+  <script>
+    const root = document.documentElement
+    const COPY = {
+      "zh-Hant": ["複製", "已複製"],
+      en: ["Copy", "Copied"],
+      ja: ["コピー", "コピーしました"],
+    }
+
+    for (const code of document.querySelectorAll("pre code")) {
+      const text = code.textContent
+      if (code.className === "js")
+        code.innerHTML = code.innerHTML.replace(
+          /(\/\/.*)|("[^"\n]*"|`[^`]*`)/g,
+          (all, comment) =>
+            `<span class="${comment ? "comment" : "string"}">${all}</span>`,
+        )
+      const box = document.createElement("div")
+      box.className = "code"
+      const button = document.createElement("button")
+      button.type = "button"
+      button.onclick = async () => {
+        await navigator.clipboard.writeText(text)
+        button.textContent = COPY[root.lang][1]
+        setTimeout(showCopy, 2000)
+      }
+      code.parentElement.replaceWith(box)
+      box.append(code.parentElement, button)
+    }
+
+    function showCopy() {
+      for (const button of document.querySelectorAll(".code button"))
+        button.textContent = COPY[root.lang][0]
+    }
+    showCopy()
+
+    const language = document.getElementById("language")
+    language.value = root.lang
+    language.onchange = () => {
+      root.lang = language.value
+      showCopy()
+      try {
+        localStorage.setItem("language", root.lang)
+      } catch {}
+      // Or the address would bring the old language back
+      const address = new URL(location.href)
+      address.searchParams.delete("lang")
+      history.replaceState(null, "", address)
+    }
+  </script>
+</body>
+</html>
