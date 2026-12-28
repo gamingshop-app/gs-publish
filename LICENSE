@@ -1,0 +1,39 @@
+Copyright (c) 2026 Gaming Shop (https://gamingshop.app). All rights reserved.
+
+繁體中文
+
+本授權適用於這個 repo 的內容、SDK 文件網站，以及 Gaming Shop SDK
+（https://gamingshop.app/sdk/v1.js）。
+
+你可以免費：
+- 在你的遊戲裡載入 SDK，並在 Gaming Shop 上架。
+- 安裝和使用這裡的 skill，把範例程式和型別檔複製到你的遊戲裡，並依需要修改。
+
+沒有事先取得書面同意，不得：
+- 把 SDK、文件或 skill 的全部或主要部分複製、改作或重新散布，用在其他遊戲平台或
+  類似的服務。
+
+你的遊戲仍然是你的。使用 SDK 或範例程式，不會讓 Gaming Shop 取得遊戲的著作權，
+遊戲也可以同時放在其他地方。
+
+以上內容依現狀提供，不附任何保證。
+
+
+English (a translation: if it differs, the Traditional Chinese text applies)
+
+This covers the contents of this repository, the SDK documentation site and the
+Gaming Shop SDK (https://gamingshop.app/sdk/v1.js).
+
+You may, free of charge:
+- load the SDK in your game and publish the game on Gaming Shop;
+- install and use the skills here, and copy the examples and the type file into
+  your game and change them as you need.
+
+Without prior written permission you may not:
+- copy, adapt or redistribute all or a substantial part of the SDK, the
+  documentation or the skills for another game platform or a similar service.
+
+Your game stays yours. Using the SDK or the examples gives Gaming Shop no
+copyright in it, and you may offer the game elsewhere too.
+
+Everything is provided as is, without warranty of any kind.

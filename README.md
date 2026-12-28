@@ -68,3 +68,9 @@ Requires Node.js 22.20 or newer. You can pick just the skill you need. Open your
 第一次用 skill 上架需要[上架金鑰](https://gamingshop.app/publish-key)，也可以直接[在網頁上傳](https://gamingshop.app/my-games?publish=true)。上架前請看[上架規則](https://gamingshop.app/rules)。
 
 You need a [publish key](https://gamingshop.app/publish-key) the first time you publish with the skill, or you can [upload on the website](https://gamingshop.app/my-games?publish=true). Please read the [rules](https://gamingshop.app/rules) first.
+
+## 授權 License
+
+© 2026 Gaming Shop。SDK、範例和 skill 可以免費用在 Gaming Shop 的遊戲裡，不得複製去做其他平台。你的遊戲仍然是你的。請看[授權條款](LICENSE)。
+
+© 2026 Gaming Shop. The SDK, the examples and the skills are free to use for games on Gaming Shop, and may not be copied for another platform. Your game stays yours. See the [license](LICENSE).
