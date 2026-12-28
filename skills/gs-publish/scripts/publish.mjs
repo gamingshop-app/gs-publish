@@ -66,6 +66,7 @@ const SKIPPED = new Set([
   // Notes for AI tools, not for players
   "AGENTS.md",
   "CLAUDE.md",
+  "gaming-shop.d.ts",
 ])
 
 /** Every file that would be packed. Dotfiles (.git, .env…) never are. */
@@ -106,6 +107,135 @@ const AD_CODE = new RegExp(
     "\\bapi\\.adinplay\\.com/",
   ].join("|"),
 )
+
+const SDK = `${SITE}/sdk/v1.js`
+// What the SDK and the page around the game say to each other: only a copy of
+// the SDK has all of it
+const SDK_MESSAGES = ["get-ad-mode", "get-context", "rpc-result"]
+// GamingShop.app is the site's address, not a use of the SDK
+const SDK_USE = /\bGamingShop\b(?!\s*\??\.\s*app\b)/
+const SDK_CALL = /\bGamingShop\s*\??\.\s*(?!app\b)(\w+)(?:\s*\??\.\s*(\w+))?/g
+// const sdk = window.GamingShop. One letter could be anything in minified code
+const SDK_ALIAS =
+  /(?<![\w$.])([\w$]{2,})\s*=\s*(?:(?:window|globalThis|self)\s*\??\.\s*)?GamingShop\b(?!\s*\??\.)/g
+// Comments, strings and regular expressions, so that none is taken for another
+const NO_CODE = new RegExp(
+  [
+    /\/\/.*|\/\*[\s\S]*?\*\//,
+    /"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"|'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'/,
+    /`[^`\\]*(?:\\[\s\S][^`\\]*)*`/,
+    /\/(?<=(?:^|[(,=:[!&|?{};+>]|\breturn)\s*\/)(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//,
+  ]
+    .map((part) => part.source)
+    .join("|"),
+  "g",
+)
+
+const copiesSdk = (code) =>
+  SDK_MESSAGES.every((message) => code.includes(`gaming-shop:${message}`))
+
+/** The code alone: a call named in a comment or a text is no call. */
+function codeOnly(script) {
+  if (!script.includes("GamingShop")) return ""
+  return script.replace(NO_CODE, (part) =>
+    part[0] === "`" ? (part.match(/\$\{[^}]*\}/g) ?? []).join(" ") : " ",
+  )
+}
+
+const isSdk = (src) => {
+  try {
+    const { origin, pathname } = new URL(src, "https://game.invalid")
+    return origin + pathname === SDK
+  } catch {
+    return false
+  }
+}
+
+/** Whether a script names the SDK's address outside its comments. */
+const loadsSdk = (script) =>
+  script.includes(SDK) &&
+  script.replace(NO_CODE, (part) => (/^\/[/*]/.test(part) ? " " : part)).includes(SDK)
+
+/** The scripts of a page in their order, without data such as JSON. */
+function* scriptTags(html) {
+  for (const [, tag, code] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attributes = new Map()
+    for (const [, name, double, single, bare] of tag.matchAll(
+      /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g,
+    ))
+      attributes.set(name.toLowerCase(), double ?? single ?? bare ?? "")
+    const type = attributes.get("type") ?? ""
+    if (type && !/module|javascript|ecmascript|babel/i.test(type)) continue
+    const src = attributes.get("src")
+    const later = /module|babel/i.test(type)
+    const async = attributes.has("async") && (src !== undefined || later)
+    const defer = later || (attributes.has("defer") && src !== undefined)
+    yield { src, code, async, defer }
+  }
+}
+
+/**
+ * The calls of the SDK as it is now, "showAd" and "save.get" alike, or null when
+ * the site does not tell. Asked every time: an installed skill may be older.
+ */
+async function sdkCalls() {
+  let types
+  try {
+    const response = await fetch(`${SITE}/sdk/v1.d.ts`, {
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok) return null
+    types = await response.text()
+  } catch {
+    return null
+  }
+  const [, body = ""] = types.match(/^interface GamingShopSdk \{\n([\s\S]*?)^\}/m) ?? []
+  const calls = new Set()
+  let group = ""
+  for (const line of body.split("\n")) {
+    const [, indent, name, opens] = line.match(/^( {2}| {4})(\w+)(\(|: \{$)/) ?? []
+    if (!name) continue
+    if (indent.length === 2) group = opens === "(" ? "" : name
+    if (opens === "(") calls.add(group ? `${group}.${name}` : name)
+  }
+  return calls.size ? calls : null
+}
+
+/** Calls in this code that the SDK does not have. */
+function* unknownCalls(code, calls) {
+  const groups = new Set([...calls].map((call) => call.split(".")[0]))
+  const uses = [SDK_CALL]
+  for (const [, alias] of code.matchAll(SDK_ALIAS)) {
+    const name = `(?<![\\w$.])${alias.replaceAll("$", "\\$")}(?![\\w$])`
+    // Also the name of something else, such as a parameter: no telling which
+    const other = new RegExp(`[({[,]\\s*${name}\\s*[=:,)}\\]]|${name}\\s*=>`)
+    const assigned = code.match(new RegExp(`${name}\\s*=(?![=>])`, "g")).length
+    if (assigned > 1 || other.test(code)) continue
+    uses.push(new RegExp(`${name}\\s*\\??\\.\\s*(\\w+)(?:\\s*\\??\\.\\s*(\\w+))?`, "g"))
+  }
+  for (const use of uses)
+    for (const [, first, second] of code.matchAll(use)) {
+      if (!groups.has(first)) yield first
+      else if (second && !calls.has(first) && !calls.has(`${first}.${second}`))
+        yield `${first}.${second}`
+    }
+}
+
+/** What is wrong with how index.html loads the SDK, or null. */
+function sdkLoading(index, sources, elsewhere) {
+  let early = false
+  for (const { src, code, async, defer } of scriptTags(index)) {
+    if (src && isSdk(src)) {
+      if (async || defer)
+        return "載入 SDK 的那一行有 async、defer 或 module，遊戲可能比 SDK 早開始"
+      return early ? "用到 SDK 的程式排在載入 SDK 的那一行前面，可能會讀不到 SDK" : null
+    }
+    const script = src ? sources.get(target("index.html", src)) : code
+    if ((async || !defer) && SDK_USE.test(codeOnly(script ?? ""))) early = true
+  }
+  if (elsewhere) return null
+  return "遊戲用到 SDK，但 index.html 沒有載入它，這些功能都不會動"
+}
 
 function* htmlReferences(html) {
   const tags =
@@ -155,7 +285,7 @@ function target(from, reference) {
 }
 
 /** Returns the files to pack and what is wrong with them on these devices. */
-function inspect(root, devices) {
+async function inspect(root, devices) {
   let isFolder = false
   try {
     isFolder = statSync(root).isDirectory()
@@ -226,6 +356,11 @@ function inspect(root, devices) {
   const leaking = names.filter((name) => SECRET_FILE.test(name))
   const googleKeys = []
   const adCode = []
+  const sources = new Map()
+  const sdkUsers = new Map()
+  let sdkLoaded = false
+  const sdkCopies = []
+  let index = ""
   for (const [name, content] of files) {
     const text = content.toString("latin1")
     if (SECRET_PATTERN.test(text) && !leaking.includes(name)) leaking.push(name)
@@ -235,6 +370,12 @@ function inspect(root, devices) {
     if (kind === ".js" || kind === ".mjs") {
       const script = content.toString()
       if (AD_CODE.test(script)) adCode.push(name)
+      if (copiesSdk(script)) sdkCopies.push(name)
+      else {
+        sources.set(name, script)
+        sdkUsers.set(name, codeOnly(script))
+        sdkLoaded ||= loadsSdk(script)
+      }
       look(name, scriptReferences(script), false)
       // Game engines contain both kinds of input, whatever the game uses
       if (!name.endsWith(".min.js") && content.length < 500_000) code += script
@@ -242,12 +383,27 @@ function inspect(root, devices) {
     if (kind === ".html" || kind === ".htm") {
       const html = content.toString().replace(/<!--[\s\S]*?-->/g, "")
       if (AD_CODE.test(html)) adCode.push(name)
-      const scripts = /(<script\b[^>]*>)([\s\S]*?)<\/script>/gi
-      for (const [, , script] of html.matchAll(scripts)) {
+      if (name === "index.html") index = html
+      if (copiesSdk(html)) sdkCopies.push(name)
+      else {
+        const tags = [...scriptTags(html)]
+        const handlers = html.matchAll(/\son[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)
+        const inline = [
+          ...tags.map((tag) => tag.code),
+          ...[...handlers].map(([, double, single]) => double ?? single),
+        ]
+        sdkUsers.set(name, inline.map(codeOnly).join("\n"))
+        // How index.html loads it is looked at more closely below
+        sdkLoaded ||=
+          inline.some(loadsSdk) ||
+          (name !== "index.html" && tags.some(({ src }) => src && isSdk(src)))
+      }
+      const blocks = /(<script\b[^>]*>)([\s\S]*?)<\/script>/gi
+      for (const [, , script] of html.matchAll(blocks)) {
         look(name, scriptReferences(script), false)
         code += script
       }
-      const markup = html.replace(scripts, "$1</script>")
+      const markup = html.replace(blocks, "$1</script>")
       code += markup
       look(name, htmlReferences(markup), true)
       look(name, cssReferences(markup), true)
@@ -300,6 +456,33 @@ function inspect(root, devices) {
       `移除這些程式碼。想放廣告的話，照 ${SITE}/AGENTS.md 的「廣告」改用我們的 SDK`,
       adCode,
     )
+  const sdkFix = `照 gs-sdk skill 修改；沒有安裝的話，看 ${SITE}/AGENTS.md`
+  if (sdkCopies.length)
+    add(
+      errors,
+      "遊戲裡有一份 SDK 的複本，公開後不會動，也收不到更新",
+      `刪掉複本，在 index.html 的 <head> 加上 <script src="${SDK}"></script>`,
+      sdkCopies,
+    )
+  const users = [...sdkUsers].filter(([, script]) => SDK_USE.test(script))
+  let note = ""
+  if (users.length) {
+    const loading = sdkCopies.length ? null : sdkLoading(index, sources, sdkLoaded)
+    if (loading)
+      add(
+        warnings,
+        loading,
+        `在 index.html 的 <head> 裡、遊戲的程式之前，加上 <script src="${SDK}"></script>`,
+      )
+    const calls = await sdkCalls()
+    const unknown = new Set()
+    if (!calls) note = `連不上 ${SITE}，這次沒有檢查 SDK 的函式名稱有沒有寫錯。`
+    else
+      for (const [name, script] of users)
+        for (const call of unknownCalls(script, calls))
+          unknown.add(`${name} → GamingShop.${call}`)
+    if (unknown.size) add(warnings, "SDK 沒有這些功能，名稱可能寫錯了", sdkFix, [...unknown])
+  }
   if (found.absolute.size)
     add(errors, absoluteReason, absoluteFix, [...found.absolute])
   if (found.missing.size)
@@ -318,7 +501,7 @@ function inspect(root, devices) {
       "看起來只能用鍵盤玩，手機玩家會動不了",
       "加上觸控操作，例如畫面上的方向按鈕，或用 pointerdown 事件；創作者決定只給電腦玩，就用 --devices computer",
     )
-  return { files, total, errors, warnings }
+  return { files, total, errors, warnings, note }
 }
 
 function megabytes(bytes) {
@@ -335,13 +518,14 @@ function describe(title, problems) {
   return `\n${title}\n${lines.join("\n")}\n`
 }
 
-function report({ files, total, errors, warnings }) {
+function report({ files, total, errors, warnings, note }) {
   if (!errors.length)
     console.log(`會打包 ${files.length} 個檔案，共 ${megabytes(total)}`)
   console.log(
     describe("必須修正：", errors) + describe("需要注意：", warnings) ||
       "檢查通過，沒有發現問題。",
   )
+  if (note) console.log(note)
 }
 
 // ----------------------------------------------------------------------- zip
@@ -463,7 +647,7 @@ async function api(method, path, key, body) {
 // ------------------------------------------------------------------- publish
 
 async function publish(root, options) {
-  const result = inspect(root, options.devices)
+  const result = await inspect(root, options.devices)
   report(result)
   if (result.errors.length) throw new Stop("還沒送出。修正後再執行一次。")
 
@@ -547,7 +731,7 @@ async function main() {
   if (command === "check" && folder) {
     const { devices } = parsed.values
     if (devices !== undefined && !DEVICES.has(devices)) throw new Stop(DEVICES_HELP)
-    const result = inspect(folder, devices)
+    const result = await inspect(folder, devices)
     report(result)
     if (result.errors.length) process.exitCode = 1
     return
